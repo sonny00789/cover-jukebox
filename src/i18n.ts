@@ -141,6 +141,57 @@ export interface UiStrings {
   partyCardStandingsTitle: (roomCode: string) => string;
   partyDownloadCard: string;
   partyYouTag: string;
+  shareCard: string;
+  partyShareCard: string;
+  shareModalHeading: string;
+  shareModalSub: string;
+  shareSaveCard: string;
+  shareNativeBtn: string;
+  shareCopyText: string;
+  shareCopiedText: string;
+  shareIgHint: string;
+  shareGenerating: string;
+  lbSubmitBtn: string;
+  lbViewBtn: string;
+  lbModalTitle: string;
+  lbLiveBadge: string;
+  lbLocalBadge: string;
+  lbNicknamePlaceholder: string;
+  lbSubmitAction: string;
+  lbSubmitting: string;
+  lbSubmittedBadge: (rank: number, total: number) => string;
+  lbFilterAll: string;
+  lbFilterAny: string;
+  lbExactPreset: string;
+  lbAllPreset: string;
+  lbBrandLabel: string;
+  lbTypeLabel: string;
+  lbCollabLabel: string;
+  lbSoloOnly: string;
+  lbOshiLabel: string;
+  lbEmpty: string;
+  lbLoading: string;
+  lbNameRequired: string;
+  lbTotalEntries: (n: number) => string;
+  shareSummarySolo: (params: {
+    filterTag: string;
+    score: number;
+    correct: number;
+    total: number;
+    accuracy: number;
+    rankTitle: string;
+    fastestTitle?: string;
+  }) => string;
+  shareSummaryParty: (params: {
+    filterTag: string;
+    rank: number;
+    totalPlayers: number;
+    score: number;
+    correct: number;
+    total: number;
+    accuracy: number;
+    rankTitle: string;
+  }) => string;
   unlockMobileAudioBtn: string;
   mobileAudioReady: string;
   autoplayBlockedTapHint: string;
@@ -321,6 +372,42 @@ export const TRANSLATIONS: Record<UiLang, UiStrings> = {
     partyCardStandingsTitle: (code) => `包廂最終排行 · #${code}`,
     partyDownloadCard: '下載派對成績卡 (PNG)',
     partyYouTag: '你',
+    shareCard: '分享成績卡',
+    partyShareCard: '分享派對成績卡',
+    shareModalHeading: '一鍵分享成績到社群',
+    shareModalSub: '自動帶入個人分數、稱號與專屬成績卡連結',
+    shareSaveCard: '儲存成績圖卡',
+    shareNativeBtn: 'IG / 原生分享',
+    shareCopyText: '複製成績文字與連結',
+    shareCopiedText: '已複製成績文字與連結',
+    shareIgHint: '已儲存圖卡並複製文案，可於 IG 上傳限動或貼文',
+    shareGenerating: '正在壓製 45 RPM 成績卡…',
+    lbSubmitBtn: '登錄排行',
+    lbViewBtn: '排行榜',
+    lbModalTitle: 'HALL OF FAME · 排行榜',
+    lbLiveBadge: 'GLOBAL LIVE',
+    lbLocalBadge: 'LOCAL PREVIEW',
+    lbNicknamePlaceholder: '輸入登錄暱稱（最多 20 字）',
+    lbSubmitAction: '送出登錄',
+    lbSubmitting: '登錄中…',
+    lbSubmittedBadge: (r, total) => `已登錄 · 第 ${r} / ${total} 名`,
+    lbFilterAll: '全部',
+    lbFilterAny: '不限',
+    lbExactPreset: '本場組合',
+    lbAllPreset: '全部排行',
+    lbBrandLabel: '品牌',
+    lbTypeLabel: '曲種',
+    lbCollabLabel: '合唱',
+    lbSoloOnly: '純獨唱',
+    lbOshiLabel: 'Oshi',
+    lbEmpty: '此組合尚未有登錄紀錄，馬上登錄搶下第 1 名！',
+    lbLoading: '載入排行榜中…',
+    lbNameRequired: '請先輸入暱稱再登錄',
+    lbTotalEntries: (n) => `共 ${n.toLocaleString()} 筆紀錄`,
+    shareSummarySolo: ({ filterTag, score, correct, total, accuracy, rankTitle, fastestTitle }) =>
+      `我在《Who's COVER?》【${filterTag}】拿下 ${score.toLocaleString()} 分（${rankTitle}），答對 ${correct}/${total} 題（命中率 ${accuracy}%）${fastestTitle ? `，最速秒殺《${fastestTitle}》` : ''}！快來挑戰你能聽出幾首 hololive & HOLOSTARS 歌曲 #WhosCOVER #hololive #HOLOSTARS`,
+    shareSummaryParty: ({ filterTag, rank, totalPlayers, score, correct, total, accuracy, rankTitle }) =>
+      `我在《Who's COVER?》派對包廂【${filterTag}】奪得第 ${rank} 名（共 ${totalPlayers} 人）！拿下 ${score.toLocaleString()} 分（${rankTitle}），答對 ${correct}/${total} 題（${accuracy}%）！快來一起點唱挑戰 #WhosCOVER #hololive #HOLOSTARS`,
     unlockMobileAudioBtn: '點此解鎖手機音效（開局自動播歌）',
     mobileAudioReady: '音效已就緒 · 等待房主按下開始…',
     autoplayBlockedTapHint: '瀏覽器攔截自動播放 — 點此播放本題音訊',
@@ -503,6 +590,42 @@ export const TRANSLATIONS: Record<UiLang, UiStrings> = {
     partyCardStandingsTitle: (code) => `PARTY STANDINGS · #${code}`,
     partyDownloadCard: 'Save Party Card (PNG)',
     partyYouTag: 'YOU',
+    shareCard: 'Share Score Card',
+    partyShareCard: 'Share Party Card',
+    shareModalHeading: 'Share Your Result to SNS',
+    shareModalSub: 'Includes your score, rank title & play link — or save the PNG card',
+    shareSaveCard: 'Save Card (PNG)',
+    shareNativeBtn: 'IG / Native Share',
+    shareCopyText: 'Copy Result Text & Link',
+    shareCopiedText: 'Copied Text & Link!',
+    shareIgHint: 'Card saved & caption copied — ready to post to IG Stories or Feed',
+    shareGenerating: 'Pressing 45 RPM Score Card…',
+    lbSubmitBtn: 'Submit',
+    lbViewBtn: 'Rankings',
+    lbModalTitle: 'HALL OF FAME · RANKINGS',
+    lbLiveBadge: 'GLOBAL LIVE',
+    lbLocalBadge: 'LOCAL PREVIEW',
+    lbNicknamePlaceholder: 'Enter nickname (max 20)',
+    lbSubmitAction: 'Submit Score',
+    lbSubmitting: 'Saving…',
+    lbSubmittedBadge: (r, total) => `Ranked #${r} / ${total}`,
+    lbFilterAll: 'ALL',
+    lbFilterAny: 'Any',
+    lbExactPreset: 'This Ruleset',
+    lbAllPreset: 'All Boards',
+    lbBrandLabel: 'Brand',
+    lbTypeLabel: 'Type',
+    lbCollabLabel: 'Collabs',
+    lbSoloOnly: 'Solo Only',
+    lbOshiLabel: 'Oshi',
+    lbEmpty: 'No scores in this ruleset yet — submit yours to claim #1!',
+    lbLoading: 'Loading rankings…',
+    lbNameRequired: 'Please enter a nickname first',
+    lbTotalEntries: (n) => `${n.toLocaleString()} entries`,
+    shareSummarySolo: ({ filterTag, score, correct, total, accuracy, rankTitle, fastestTitle }) =>
+      `I scored ${score.toLocaleString()} pts (${rankTitle}) on Who's COVER? [${filterTag}] — ${correct}/${total} correct (${accuracy}%)${fastestTitle ? `, fastest hit: "${fastestTitle}"` : ''}! Can you guess more hololive & HOLOSTARS songs? #WhosCOVER #hololive #HOLOSTARS`,
+    shareSummaryParty: ({ filterTag, rank, totalPlayers, score, correct, total, accuracy, rankTitle }) =>
+      `I placed #${rank}/${totalPlayers} in a Who's COVER? Party Battle [${filterTag}] with ${score.toLocaleString()} pts (${rankTitle}, ${correct}/${total} · ${accuracy}%)! Challenge your oshi ears: #WhosCOVER #hololive #HOLOSTARS`,
     unlockMobileAudioBtn: 'Tap to Unlock Audio (Auto-Play)',
     mobileAudioReady: 'Audio Ready · Waiting for host…',
     autoplayBlockedTapHint: 'Autoplay blocked — Tap here to play clip',
@@ -685,6 +808,42 @@ export const TRANSLATIONS: Record<UiLang, UiStrings> = {
     partyCardStandingsTitle: (code) => `ルーム順位表 · #${code}`,
     partyDownloadCard: 'パーティー結果カード保存 (PNG)',
     partyYouTag: 'YOU',
+    shareCard: '結果カードをシェア',
+    partyShareCard: 'パーティー結果をシェア',
+    shareModalHeading: 'SNSにワンタップで結果をシェア',
+    shareModalSub: 'スコア・称号・プレイURLを自動入力、画像保存にも対応',
+    shareSaveCard: '結果画像を保存',
+    shareNativeBtn: 'IG / 端末シェア',
+    shareCopyText: '結果テキストとURLをコピー',
+    shareCopiedText: 'テキストとURLをコピーしました',
+    shareIgHint: '画像を保存＆文面コピー済・IGストーリーズや投稿にアップできます',
+    shareGenerating: '45 RPM 結果カードを生成中…',
+    lbSubmitBtn: 'スコア登録',
+    lbViewBtn: 'ランキング',
+    lbModalTitle: 'HALL OF FAME · ランキング',
+    lbLiveBadge: 'GLOBAL LIVE',
+    lbLocalBadge: 'LOCAL PREVIEW',
+    lbNicknamePlaceholder: '登録名を入力（最大20文字）',
+    lbSubmitAction: '登録する',
+    lbSubmitting: '登録中…',
+    lbSubmittedBadge: (r, total) => `登録済・${r}位 / ${total}件`,
+    lbFilterAll: 'すべて',
+    lbFilterAny: '指定なし',
+    lbExactPreset: '今回の条件',
+    lbAllPreset: '全ランキング',
+    lbBrandLabel: 'ブランド',
+    lbTypeLabel: '曲種',
+    lbCollabLabel: 'コラボ',
+    lbSoloOnly: 'ソロのみ',
+    lbOshiLabel: 'Oshi',
+    lbEmpty: 'この条件の記録はまだありません。最初の1位を登録しよう！',
+    lbLoading: 'ランキング読込中…',
+    lbNameRequired: 'ニックネームを入力してください',
+    lbTotalEntries: (n) => `全 ${n.toLocaleString()} 件`,
+    shareSummarySolo: ({ filterTag, score, correct, total, accuracy, rankTitle, fastestTitle }) =>
+      `『Who's COVER?』【${filterTag}】で ${score.toLocaleString()} PT（${rankTitle}）を獲得！${correct}/${total} 問正解（正答率 ${accuracy}%）${fastestTitle ? `・最速正解「${fastestTitle}」` : ''}！hololive & HOLOSTARS 楽曲イントロクイズに挑戦しよう #WhosCOVER #hololive #HOLOSTARS`,
+    shareSummaryParty: ({ filterTag, rank, totalPlayers, score, correct, total, accuracy, rankTitle }) =>
+      `『Who's COVER?』パーティールーム【${filterTag}】で ${totalPlayers}人中 ${rank}位！（${score.toLocaleString()} PT・${rankTitle}・${correct}/${total}問正解 ${accuracy}%）一緒に挑戦しよう #WhosCOVER #hololive #HOLOSTARS`,
     unlockMobileAudioBtn: 'タップして音声を解放（自動再生）',
     mobileAudioReady: '音声準備OK · ホストの開始を待機中…',
     autoplayBlockedTapHint: '自動再生がブロックされました — タップして再生',
@@ -867,6 +1026,42 @@ export const TRANSLATIONS: Record<UiLang, UiStrings> = {
     partyCardStandingsTitle: (code) => `KLASEMEN RUANG · #${code}`,
     partyDownloadCard: 'Simpan Kartu Pesta (PNG)',
     partyYouTag: 'KAMU',
+    shareCard: 'Bagikan Kartu Skor',
+    partyShareCard: 'Bagikan Kartu Pesta',
+    shareModalHeading: 'Bagikan Skor ke Media Sosial',
+    shareModalSub: 'Otomatis menyertakan skor, gelar & tautan main — atau simpan gambar PNG',
+    shareSaveCard: 'Simpan Kartu PNG',
+    shareNativeBtn: 'IG / Bagikan',
+    shareCopyText: 'Salin Teks & Tautan',
+    shareCopiedText: 'Teks & Tautan Tersalin!',
+    shareIgHint: 'Kartu disimpan & teks disalin — siap unggah ke IG Story atau Feed',
+    shareGenerating: 'Menyiapkan Kartu Skor 45 RPM…',
+    lbSubmitBtn: 'Daftar',
+    lbViewBtn: 'Peringkat',
+    lbModalTitle: 'HALL OF FAME · PERINGKAT',
+    lbLiveBadge: 'GLOBAL LIVE',
+    lbLocalBadge: 'LOCAL PREVIEW',
+    lbNicknamePlaceholder: 'Masukkan nama (maks 20)',
+    lbSubmitAction: 'Kirim Skor',
+    lbSubmitting: 'Menyimpan…',
+    lbSubmittedBadge: (r, total) => `Terdaftar #${r} / ${total}`,
+    lbFilterAll: 'Semua',
+    lbFilterAny: 'Bebas',
+    lbExactPreset: 'Setelan Ini',
+    lbAllPreset: 'Semua Papan',
+    lbBrandLabel: 'Brand',
+    lbTypeLabel: 'Jenis',
+    lbCollabLabel: 'Kolab',
+    lbSoloOnly: 'Solo Saja',
+    lbOshiLabel: 'Oshi',
+    lbEmpty: 'Belum ada skor di kategori ini — jadilah #1 pertama!',
+    lbLoading: 'Memuat peringkat…',
+    lbNameRequired: 'Masukkan nama panggilan dahulu',
+    lbTotalEntries: (n) => `${n.toLocaleString()} catatan`,
+    shareSummarySolo: ({ filterTag, score, correct, total, accuracy, rankTitle, fastestTitle }) =>
+      `Aku meraih ${score.toLocaleString()} poin (${rankTitle}) di Who's COVER? [${filterTag}] — benar ${correct}/${total} (${accuracy}%)${fastestTitle ? `, tebakan tercepat: "${fastestTitle}"` : ''}! Yuk adu telinga lagu hololive & HOLOSTARS #WhosCOVER #hololive #HOLOSTARS`,
+    shareSummaryParty: ({ filterTag, rank, totalPlayers, score, correct, total, accuracy, rankTitle }) =>
+      `Aku meraih peringkat #${rank}/${totalPlayers} di Ruang Pesta Who's COVER? [${filterTag}] dengan ${score.toLocaleString()} poin (${rankTitle}, ${correct}/${total} · ${accuracy}%)! Yuk ikut main #WhosCOVER #hololive #HOLOSTARS`,
     unlockMobileAudioBtn: 'Ketuk Buka Audio (Putar Otomatis)',
     mobileAudioReady: 'Audio Siap · Menunggu host…',
     autoplayBlockedTapHint: 'Putar otomatis diblokir — Ketuk untuk putar',

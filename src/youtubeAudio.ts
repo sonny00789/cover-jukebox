@@ -120,6 +120,7 @@ interface DeckSlot {
   hasAdjustedForDuration: boolean;
   preloading: boolean;
   primed: boolean;
+  primingMuted: boolean;
   wantPlay: boolean;
   cuedRetryCount: number;
   startedPlayingAt: number;
@@ -138,6 +139,7 @@ function createEmptyDeck(idx: 0 | 1): DeckSlot {
     hasAdjustedForDuration: false,
     preloading: false,
     primed: false,
+    primingMuted: false,
     wantPlay: false,
     cuedRetryCount: 0,
     startedPlayingAt: 0,
@@ -212,12 +214,20 @@ export class YouTubeAudioEngine {
     return this.unlocked;
   }
 
+  isMobileSingleDeck(): boolean {
+    return this.singleDeckMode;
+  }
+
+  private isDecksReadySync(): boolean {
+    if (this.singleDeckMode) return Boolean(this.decks[0].player);
+    return Boolean(this.decks[0].player && this.decks[1].player);
+  }
+
   /**
-   * Synchronously called INSIDE a real user tap/click handler (e.g. "進入包廂", "解鎖音效", "Skip Intro")
-   * to grant iOS Safari / Mobile Chrome unmuted media playback permission on Deck 0 BEFORE async party events arrive!
-   * Returns true if Deck 0 player was already ready and unlocked synchronously in the gesture stack.
+   * Synchronously called INSIDE a real user tap/click handler (e.g. "進入包廂", "解鎖音效", "Skip Intro", first tap)
+   * to grant iOS Safari / Mobile Chrome unmuted media playback permission on Deck 0 without awaiting a microtask!
    */
-  unlockFromGesture(seedVideoId?: string, startSeconds = 60): boolean {
+  unlockFromGesture(seedVideoId?: string, startSeconds?: number, knownDuration?: number | null): boolean {
     if (this.destroyed) return false;
     const deck = this.activeDeck;
     if (!deck.player) {
@@ -226,15 +236,19 @@ export class YouTubeAudioEngine {
     }
     this.callbacks.onAutoplayBlocked?.(false);
     try {
+      deck.primingMuted = false;
       deck.player.unMute?.();
       deck.player.setVolume?.(this.volume);
       const st = Number(deck.player.getPlayerState?.() ?? -1);
-      if (st === 1) {
+      if (st === 1 && deck.videoId) {
         if (!this.unlocked) {
           this.unlocked = true;
           this.callbacks.onUnlockedChange?.(true);
         }
         return true;
+      }
+      if (!deck.videoId && !seedVideoId) {
+        return false;
       }
       deck.wantPlay = true;
       deck.cuedRetryCount = 0;
@@ -242,24 +256,84 @@ export class YouTubeAudioEngine {
       deck.earlyEndedRetried = false;
       if (deck.videoId) {
         deck.player.playVideo?.();
+        this.startAutoplayWatchdog(deck, deck.videoId);
       } else if (seedVideoId) {
+        const hasKnownDur =
+          typeof knownDuration === 'number' && Number.isFinite(knownDuration) && knownDuration > 0;
+        const resolvedStart =
+          typeof startSeconds === 'number'
+            ? startSeconds
+            : resolveInitialStart('vocal', false, knownDuration);
         deck.videoId = seedVideoId;
         deck.mode = 'vocal';
-        deck.startSec = startSeconds;
-        deck.hasAdjustedForDuration = false;
+        deck.startSec = resolvedStart;
+        deck.hasAdjustedForDuration = hasKnownDur;
         deck.player.loadVideoById?.({
           videoId: seedVideoId,
-          startSeconds,
+          startSeconds: resolvedStart,
           suggestedQuality: 'small',
         });
         deck.player.playVideo?.();
-      }
-      if (!this.unlocked) {
-        this.unlocked = true;
-        this.callbacks.onUnlockedChange?.(true);
+        this.startAutoplayWatchdog(deck, seedVideoId);
       }
       return true;
     } catch {
+      return false;
+    }
+  }
+
+  /**
+   * Mobile Single-Deck Gesture-Safe Muted Pre-Prime during 2.25s vinyl swaps (START / NEXT):
+   * Starts playing the target track SILENTLY MUTED synchronously inside the user tap gesture so iOS Safari
+   * permanently unlocks Deck 0 + pre-buffers audio during the mechanical swap; at needle touchdown,
+   * playSmartClip() simply unmutes & seeks with 0ms lag and ZERO second tap required!
+   */
+  primeMutedFromGesture(
+    videoId: string,
+    mode: PlayOffsetMode,
+    isCover: boolean,
+    knownDuration?: number | null
+  ): boolean {
+    if (this.destroyed || !videoId) return false;
+    const deck = this.activeDeck;
+    if (!deck.player) {
+      this.warmup();
+      return false;
+    }
+    this.clearTimer();
+    this.clearWatchdog();
+    this.activeClipDuration = null;
+    this.callbacks.onPlayingChange?.(false);
+    this.callbacks.onBufferingChange?.(false);
+
+    const hasKnownDur =
+      typeof knownDuration === 'number' && Number.isFinite(knownDuration) && knownDuration > 0;
+    const initialStart = resolveInitialStart(mode, isCover, knownDuration);
+
+    deck.videoId = videoId;
+    deck.mode = mode;
+    deck.isCover = isCover;
+    deck.startSec = initialStart;
+    deck.hasAdjustedForDuration = hasKnownDur || mode === 'intro';
+    deck.preloading = false;
+    deck.primed = false;
+    deck.primingMuted = true;
+    deck.wantPlay = true;
+    deck.cuedRetryCount = 0;
+    deck.startedPlayingAt = 0;
+    deck.earlyEndedRetried = false;
+
+    try {
+      deck.player.mute?.();
+      deck.player.loadVideoById?.({
+        videoId,
+        startSeconds: initialStart,
+        suggestedQuality: 'small',
+      });
+      deck.player.playVideo?.();
+      return true;
+    } catch {
+      deck.primingMuted = false;
       return false;
     }
   }
@@ -387,7 +461,7 @@ export class YouTubeAudioEngine {
           deck.hasAdjustedForDuration = true;
           try {
             const dur = Number(deck.player?.getDuration?.() || 0);
-            if (dur > 20) {
+            if (dur > 0) {
               const ideal = computeSmartStartSeconds(dur, deck.mode, deck.isCover);
               if (Math.abs(ideal - deck.startSec) > 18 || deck.startSec > dur - 20) {
                 deck.startSec = ideal;
@@ -422,9 +496,6 @@ export class YouTubeAudioEngine {
     if (state === 1) {
       this.clearWatchdog();
       deck.cuedRetryCount = 0;
-      if (!deck.startedPlayingAt) {
-        deck.startedPlayingAt = performance.now();
-      }
       if (!this.unlocked) {
         this.unlocked = true;
         this.callbacks.onUnlockedChange?.(true);
@@ -436,17 +507,97 @@ export class YouTubeAudioEngine {
         // ignore
       }
 
+      // Runtime Guard: Immediately flag private/deleted/broken tracks reporting duration=0 or isPlayable=false
+      try {
+        const vData = deck.player?.getVideoData?.();
+        const durCheck = Number(deck.player?.getDuration?.() || 0);
+        if (vData && (vData.isPlayable === false || (vData.errorCode && Number(vData.errorCode) !== 0))) {
+          const brokenId = deck.videoId;
+          this.clearTimer();
+          this.clearWatchdog();
+          deck.wantPlay = false;
+          this.callbacks.onBufferingChange?.(false);
+          this.callbacks.onPlayingChange?.(false);
+          this.callbacks.onError?.(Number(vData.errorCode || 150), brokenId);
+          return;
+        }
+        if (durCheck === 0 && vData && !vData.title) {
+          const brokenId = deck.videoId;
+          this.clearTimer();
+          this.clearWatchdog();
+          deck.wantPlay = false;
+          this.callbacks.onBufferingChange?.(false);
+          this.callbacks.onPlayingChange?.(false);
+          this.callbacks.onError?.(100, brokenId);
+          return;
+        }
+        // Re-assert unMute & volume on active unmuted playback so player never plays silently
+        if (!deck.primingMuted && deck.player?.isMuted?.() && this.volume > 0) {
+          deck.player.unMute?.();
+          deck.player.setVolume?.(this.volume);
+        }
+      } catch {
+        // ignore
+      }
+
+      // Silent muted-priming during a 2.25s mobile vinyl swap: keep muted, adjust duration if needed,
+      // and hold UI playing/clipTimer until playSmartClip() unmutes at needle touchdown!
+      if (deck.primingMuted) {
+        try {
+          deck.player.mute?.();
+        } catch {
+          // ignore
+        }
+        if (!deck.hasAdjustedForDuration && deck.mode !== 'intro') {
+          deck.hasAdjustedForDuration = true;
+          try {
+            const dur = Number(deck.player?.getDuration?.() || 0);
+            if (dur > 0) {
+              const ideal = computeSmartStartSeconds(dur, deck.mode, deck.isCover);
+              if (Math.abs(ideal - deck.startSec) > 18 || deck.startSec > dur - 20) {
+                deck.startSec = ideal;
+                deck.player.seekTo(ideal, true);
+              }
+            }
+          } catch {
+            // ignore
+          }
+        }
+        return;
+      }
+
+      if (!deck.startedPlayingAt) {
+        deck.startedPlayingAt = performance.now();
+      }
+
       if (!deck.hasAdjustedForDuration && deck.mode !== 'intro') {
         deck.hasAdjustedForDuration = true;
         try {
           const dur = Number(deck.player?.getDuration?.() || 0);
-          if (dur > 20) {
+          if (dur > 0) {
             const ideal = computeSmartStartSeconds(dur, deck.mode, deck.isCover);
             // Wide 26s tolerance on cold live start avoids jarring mid-note re-seeks unless track is very short/long
             if (Math.abs(ideal - deck.startSec) > 26 || deck.startSec > dur - 20) {
               deck.startSec = ideal;
               this.callbacks.onStartResolved?.(ideal);
               deck.player.seekTo(ideal, true);
+              // Do NOT blindly return without scheduling playback confirmation — some browsers stay in state=1 across seekTo!
+              const seekedVid = deck.videoId;
+              window.setTimeout(() => {
+                if (this.destroyed || deck.idx !== this.activeIdx || deck.videoId !== seekedVid || !deck.wantPlay || deck.primingMuted) {
+                  return;
+                }
+                if (Number(deck.player?.getPlayerState?.() ?? -1) === 1) {
+                  this.callbacks.onBufferingChange?.(false);
+                  this.callbacks.onPlayingChange?.(true);
+                  if (this.activeClipDuration && this.activeClipDuration > 0 && this.clipTimer === null) {
+                    this.clipTimer = window.setTimeout(() => {
+                      this.pause();
+                      this.callbacks.onClipEnded?.();
+                    }, this.activeClipDuration * 1000);
+                  }
+                }
+              }, 450);
               return;
             }
           }
@@ -469,16 +620,25 @@ export class YouTubeAudioEngine {
       if (deck.wantPlay && deck.cuedRetryCount < 2) {
         deck.cuedRetryCount += 1;
         try {
-          deck.player?.unMute?.();
-          deck.player?.setVolume?.(this.volume);
+          if (deck.primingMuted) {
+            deck.player?.mute?.();
+          } else {
+            deck.player?.unMute?.();
+            deck.player?.setVolume?.(this.volume);
+          }
           deck.player?.playVideo?.();
         } catch {
           // ignore
         }
       }
     } else if (state === 3) {
-      this.callbacks.onBufferingChange?.(true);
+      if (!deck.primingMuted) {
+        this.callbacks.onBufferingChange?.(true);
+      }
     } else if (state === 2 || state === 0) {
+      if (deck.primingMuted) {
+        return;
+      }
       if (state === 0) {
         // Guard against short videos (e.g. <= 66s) whose initial startSec overshot EOF and fired immediate ENDED!
         const playedMs = deck.startedPlayingAt > 0 ? performance.now() - deck.startedPlayingAt : 0;
@@ -633,7 +793,33 @@ export class YouTubeAudioEngine {
     }
   }
 
-  async playSmartClip(
+  playSmartClip(
+    videoId: string,
+    mode: PlayOffsetMode,
+    isCover: boolean,
+    durationSeconds: number | null,
+    lockedStartSeconds?: number | null,
+    knownDuration?: number | null
+  ): Promise<void> {
+    this.clearTimer();
+    this.clearWatchdog();
+    this.callbacks.onAutoplayBlocked?.(false);
+    this.activeClipDuration = durationSeconds;
+
+    // CRITICAL FOR iOS SAFARI: When Deck 0 is already ready, execute 100% SYNCHRONOUSLY inside
+    // the user tap/click stack (zero `await` microtask break) so transient user activation is never lost!
+    if (this.isDecksReadySync()) {
+      this.executePlaySmartClip(videoId, mode, isCover, durationSeconds, lockedStartSeconds, knownDuration);
+      return Promise.resolve();
+    }
+
+    return this.ensureDecks().then((ok) => {
+      if (!ok || this.destroyed) return;
+      this.executePlaySmartClip(videoId, mode, isCover, durationSeconds, lockedStartSeconds, knownDuration);
+    });
+  }
+
+  private executePlaySmartClip(
     videoId: string,
     mode: PlayOffsetMode,
     isCover: boolean,
@@ -641,22 +827,16 @@ export class YouTubeAudioEngine {
     lockedStartSeconds?: number | null,
     knownDuration?: number | null
   ) {
-    this.clearTimer();
-    this.clearWatchdog();
-    this.callbacks.onAutoplayBlocked?.(false);
-    this.activeClipDuration = durationSeconds;
-
-    const ok = await this.ensureDecks();
-    if (!ok || this.destroyed) return;
-
     const active = this.activeDeck;
     const standby = this.standbyDeck;
     const hasKnownDur =
       typeof knownDuration === 'number' && Number.isFinite(knownDuration) && knownDuration > 0;
 
-    // FAST PATH A: Same track already loaded on active deck (Replay / Extend +3s/+5s/+10s / Resume!)
+    // FAST PATH A: Same track already loaded on active deck (Replay / Extend / Resume / Mobile Muted-Prime Unmute!)
     // ZERO loadVideoById reload -> instant seekTo + playVideo!
     if (active.player && active.videoId === videoId) {
+      const wasPrimingMuted = active.primingMuted;
+      active.primingMuted = false;
       const needAdjust = hasKnownDur && (!active.hasAdjustedForDuration || active.mode !== mode);
       const targetStart =
         typeof lockedStartSeconds === 'number'
@@ -673,19 +853,36 @@ export class YouTubeAudioEngine {
       active.startedPlayingAt = 0;
       active.earlyEndedRetried = false;
       this.callbacks.onStartResolved?.(targetStart);
+      const alreadyPlaying = active.player.getPlayerState?.() === 1;
       try {
-        if (active.player.getPlayerState?.() !== 1) {
+        if (!alreadyPlaying) {
           this.callbacks.onBufferingChange?.(true);
         }
         // Ensure standby stays quiet
         standby.player?.mute?.();
         active.player.unMute?.();
         active.player.setVolume?.(this.volume);
-        if (durationSeconds !== null || typeof lockedStartSeconds === 'number' || needAdjust) {
+        if (durationSeconds !== null || typeof lockedStartSeconds === 'number' || needAdjust || wasPrimingMuted) {
           active.player.seekTo(targetStart, true);
         }
         active.player.playVideo();
-        this.startAutoplayWatchdog(active, videoId);
+        if (alreadyPlaying) {
+          active.startedPlayingAt = performance.now();
+          if (!this.unlocked) {
+            this.unlocked = true;
+            this.callbacks.onUnlockedChange?.(true);
+          }
+          this.callbacks.onBufferingChange?.(false);
+          this.callbacks.onPlayingChange?.(true);
+          if (this.activeClipDuration && this.activeClipDuration > 0 && this.clipTimer === null) {
+            this.clipTimer = window.setTimeout(() => {
+              this.pause();
+              this.callbacks.onClipEnded?.();
+            }, this.activeClipDuration * 1000);
+          }
+        } else {
+          this.startAutoplayWatchdog(active, videoId);
+        }
       } catch {
         this.callbacks.onBufferingChange?.(false);
         this.callbacks.onPlayingChange?.(false);
@@ -698,6 +895,7 @@ export class YouTubeAudioEngine {
       this.clearDeckPrimeTimer(standby);
       // Silence old active deck first
       try {
+        active.primingMuted = false;
         active.wantPlay = false;
         active.player?.pauseVideo?.();
         active.player?.mute?.();
@@ -710,6 +908,7 @@ export class YouTubeAudioEngine {
       const nowActive = this.activeDeck;
       nowActive.preloading = false;
       nowActive.primed = false;
+      nowActive.primingMuted = false;
       nowActive.wantPlay = true;
       nowActive.cuedRetryCount = 0;
       nowActive.startedPlayingAt = 0;
@@ -768,6 +967,7 @@ export class YouTubeAudioEngine {
     active.hasAdjustedForDuration = typeof lockedStartSeconds === 'number' || hasKnownDur || mode === 'intro';
     active.preloading = false;
     active.primed = false;
+    active.primingMuted = false;
     active.wantPlay = true;
     active.cuedRetryCount = 0;
     active.startedPlayingAt = 0;
@@ -797,6 +997,7 @@ export class YouTubeAudioEngine {
   pause() {
     this.clearTimer();
     this.clearWatchdog();
+    this.activeDeck.primingMuted = false;
     this.activeDeck.wantPlay = false;
     try {
       this.activeDeck.player?.pauseVideo?.();
@@ -813,6 +1014,7 @@ export class YouTubeAudioEngine {
     for (const d of this.decks) {
       this.clearDeckPrimeTimer(d);
       d.preloading = false;
+      d.primingMuted = false;
       d.wantPlay = false;
       try {
         d.player?.stopVideo?.();

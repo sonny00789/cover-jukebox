@@ -10,78 +10,102 @@
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=5" />
     <link rel="manifest" href="/site.webmanifest" />
     <link rel="canonical" href="https://cover-jukebox.caeloradigital.com/" />
+    <link rel="alternate" hreflang="x-default" href="https://cover-jukebox.caeloradigital.com/" />
+    <link rel="alternate" hreflang="zh-Hant" href="https://cover-jukebox.caeloradigital.com/" />
+    <link rel="alternate" hreflang="zh-Hans" href="https://cover-jukebox.caeloradigital.com/" />
+    <link rel="alternate" hreflang="ja" href="https://cover-jukebox.caeloradigital.com/" />
+    <link rel="alternate" hreflang="en" href="https://cover-jukebox.caeloradigital.com/" />
+    <link rel="alternate" hreflang="id" href="https://cover-jukebox.caeloradigital.com/" />
     <link rel="alternate" type="text/plain" href="/llms.txt" title="LLMs Information" />
-    <meta name="theme-color" content="#080E18" />
+    <link rel="alternate" type="text/plain" href="/llms-full.txt" title="LLMs Full Multilingual Reference" />
+    <meta name="theme-color" content="#050a14" />
 
-    <!-- Primary SEO Meta -->
+    <!-- First-Paint Guard: Pure dark canvas before React mounts so ZERO fallback text ever flashes before the brand intro animation -->
+    <style>
+      html, body {
+        margin: 0;
+        padding: 0;
+        background-color: #000000;
+        color: #e2e8f0;
+      }
+    </style>
+
+    <!-- Primary Multilingual SEO Meta (繁中 / 簡中 / 日文 / 英文 / 印尼文) -->
     <title>Who's COVER?｜hololive production song challenge</title>
     <meta
       name="description"
-      content="Who's COVER? 曜映數位科技打造！復古機械點唱機風格 hololive production（hololive & HOLOSTARS）原創曲與歌ってみた翻唱猜歌遊戲。免安裝免費暢玩，支援中英日印四語切換、智慧人聲精華閃猜、單推專場、2–20 人 QR 掃碼即時派對與 45 RPM 黑膠最速成績卡。"
+      content="Who's COVER? — 免費復古點唱機 hololive & HOLOSTARS 原創與翻唱猜歌挑戰！hololive/HOLOSTARS 猜歌游戏｜ホロライブ＆ホロスターズ楽曲・歌ってみたイントロクイズ｜Free hololive production song quiz｜Kuis tebak lagu hololive & HOLOSTARS gratis. 2–20人派對、人聲閃猜、全球排行榜。"
     />
     <meta
       name="keywords"
-      content="Who's COVER, hololive 猜歌, HOLOSTARS 猜歌, hololive production song challenge, VTuber 猜歌遊戲, 歌ってみた クイズ, ホロライブ イントロクイズ, hololive intro quiz, COVER 猜歌, 曜映數位科技, Caelora Digital"
+      content="Who's COVER, hololive 猜歌, HOLOSTARS 猜歌, hololive production song challenge, VTuber 猜歌遊戲, hololive 猜歌游戏, 虚拟主播猜歌, 翻唱猜歌, ホロライブ イントロクイズ, ホロライブ 歌ってみた クイズ, ホロスターズ 楽曲クイズ, hololive intro quiz, hololive song quiz, hololive cover quiz, HOLOSTARS quiz, kuis tebak lagu hololive, tebak lagu VTuber, game tebak lagu hololive ID, COVER Corp quiz, 曜映數位科技, Caelora Digital"
     />
     <meta name="author" content="曜映數位科技 Caelora Digital" />
     <meta name="robots" content="index, follow, max-image-preview:large" />
 
-    <!-- Open Graph / X / Threads / LINE / Discord Preview -->
+    <!-- Open Graph / LINE / X / Threads / Facebook / Discord Preview (Cache-Busted v2 Square-Safe Thumbnail) -->
     <meta property="og:type" content="website" />
     <meta property="og:locale" content="zh_TW" />
-    <meta property="og:locale:alternate" content="en_US" />
+    <meta property="og:locale:alternate" content="zh_CN" />
     <meta property="og:locale:alternate" content="ja_JP" />
+    <meta property="og:locale:alternate" content="en_US" />
     <meta property="og:locale:alternate" content="id_ID" />
     <meta property="og:site_name" content="Who's COVER?" />
     <meta property="og:title" content="Who's COVER?｜hololive production song challenge" />
     <meta
       property="og:description"
-      content="復古垂直播放機械點唱機 × hololive & HOLOSTARS 原創與翻唱猜歌挑戰！支援中英日印四語、智慧人聲閃猜、推角專場、2–20 人掃碼派對與最速黑膠成績卡。"
+      content="hololive & HOLOSTARS 原創＋翻唱復古點唱機猜歌挑戰！智慧人聲閃猜、單推專場、2–20 人掃碼派對與全球排行榜｜ホロライブ楽曲クイズ｜Free hololive Song Quiz｜Kuis Tebak Lagu hololive."
     />
     <meta property="og:url" content="https://cover-jukebox.caeloradigital.com/" />
-    <meta property="og:image" content="https://cover-jukebox.caeloradigital.com/og-cover.png?v=1" />
-    <meta property="og:image:secure_url" content="https://cover-jukebox.caeloradigital.com/og-cover.png?v=1" />
+    <meta property="og:image" content="https://cover-jukebox.caeloradigital.com/og-cover-v2.png" />
+    <meta property="og:image:secure_url" content="https://cover-jukebox.caeloradigital.com/og-cover-v2.png" />
     <meta property="og:image:type" content="image/png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="Who's COVER?｜hololive production song challenge 復古機械點唱機猜歌網頁" />
+    <meta property="og:image:alt" content="Who's COVER? — hololive production song challenge Retro Jukebox Quiz" />
 
     <!-- Twitter / X Card -->
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="Who's COVER?｜hololive production song challenge" />
     <meta
       name="twitter:description"
-      content="hololive & HOLOSTARS 原創＋翻唱復古點唱機猜歌挑戰！智慧人聲閃猜、推角專場、2–20 人掃碼開房、45 RPM 黑膠最速成績卡。"
+      content="hololive & HOLOSTARS 原創＋翻唱點唱機猜歌！ホロライブ楽曲イントロクイズ｜Free hololive Song Quiz｜Kuis Tebak Lagu hololive — Solo, 2–20P QR Party & Global Rankings."
     />
-    <meta name="twitter:image" content="https://cover-jukebox.caeloradigital.com/og-cover.png?v=1" />
-    <meta name="twitter:image:alt" content="Who's COVER?｜hololive production song challenge" />
+    <meta name="twitter:image" content="https://cover-jukebox.caeloradigital.com/og-cover-v2.png" />
+    <meta name="twitter:image:alt" content="Who's COVER? — hololive production song challenge" />
 
-    <!-- Structured Data: WebApplication -->
+    <!-- Structured Data: Multilingual WebApplication (zh-Hant / zh-Hans / ja / en / id) -->
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
         "@type": "WebApplication",
         "name": "Who's COVER?｜hololive production song challenge",
-        "alternateName": ["Who's COVER?", "hololive 猜歌點唱機", "ホロライブ 楽曲イントロクイズ"],
+        "alternateName": [
+          "Who's COVER?",
+          "hololive 猜歌點唱機",
+          "hololive 猜歌挑战游戏",
+          "ホロライブ＆ホロスターズ 楽曲イントロクイズ",
+          "hololive production Song Quiz",
+          "Kuis Tebak Lagu hololive & HOLOSTARS"
+        ],
         "url": "https://cover-jukebox.caeloradigital.com/",
-        "image": "https://cover-jukebox.caeloradigital.com/og-cover.png?v=1",
-        "description": "復古垂直播放機械點唱機風格 hololive production（hololive & HOLOSTARS）原創曲與歌ってみた翻唱曲猜歌遊戲，支援中英日印四語切換、智慧人聲精華定位、單推專場、2–20 人 QR 掃碼即時派對與 45 RPM 黑膠最速成績卡。",
+        "image": "https://cover-jukebox.caeloradigital.com/og-cover-v2.png",
+        "description": "【繁中】曜映數位科技打造的復古機械點唱機風格 hololive & HOLOSTARS 原創與翻唱猜歌挑戰，支援人聲精華閃猜、單推專場、2–20 人 QR 掃碼派對與多條件全球排行榜。【简中】免费免安装 hololive 与 HOLOSTARS 原创曲及翻唱曲复古点唱机猜歌游戏，支持人声高潮定位、单推专场与多人扫码派对。【日本語】ホロライブ・ホロスターズのオリジナル曲＆歌ってみた対応の無料レトロジュークボックス楽曲イントロクイズ。ボーカルサビ頭出し、推し限定モード、2〜20人QRパーティ対戦・ランキング対応。【EN】Free browser retro jukebox song quiz featuring hololive & HOLOSTARS original songs and covers with smart vocal-hook cues, Oshi mode, 2–20 player QR party rooms, and global rankings.【ID】Game kuis tebak lagu hololive & HOLOSTARS gratis bergaya jukebox retro dengan cuplikan vokal pintar, mode Oshi, ruang pesta QR 2–20 pemain, dan papan peringkat global.",
         "applicationCategory": "GameApplication",
         "genre": ["Music Game", "Trivia", "VTuber", "Party Game"],
         "operatingSystem": "Web Browser (iOS, Android, Windows, macOS)",
-        "inLanguage": ["zh-Hant", "en", "ja", "id"],
+        "inLanguage": ["zh-Hant", "zh-Hans", "ja", "en", "id"],
         "isAccessibleForFree": true,
         "featureList": [
-          "完整收錄 hololive 與 HOLOSTARS 原創曲（Original）與歌ってみた翻唱曲（Cover）",
-          "智慧人聲精華定位預設直切歌聲段落，避開熱門翻唱曲前奏雷同難以辨識",
-          "支援單推專場（Oshi Mode）、期數與年份篩選，干擾選項嚴格同成員／同期遞補",
-          "2–20 人自訂上限跨手機 QR 掃碼即時派對搶答模式",
-          "中／英／日／印尼四語即時切換，並匯出 1080×1350 本場最速神曲 45 RPM 黑膠成績卡"
+          "繁中／简中：完整收錄 hololive 與 HOLOSTARS 原創曲（Original）與歌ってみた翻唱曲（Cover），多人合唱曲可於面板獨立開關",
+          "日本語：ボーカルサビ付近から再生するスマート頭出しで、人気カバー曲のイントロ被りを回避し歌声で即答可能",
+          "English: Oshi solo mode, unit/year/round/timer rotary knobs, 2–20 player cross-device QR party rooms, and 9-dimension global leaderboards",
+          "Bahasa Indonesia: Gratis tanpa instalasi di HP & PC, dukungan antarmuka 4 bahasa (ZH/EN/JP/ID), serta ekspor kartu skor piringan hitam 45 RPM untuk dibagikan ke Instagram, LINE, X, Facebook & Threads"
         ],
         "offers": {
           "@type": "Offer",
           "price": "0",
-          "priceCurrency": "TWD"
+          "priceCurrency": "USD"
         },
         "publisher": {
           "@type": "Organization",
@@ -97,7 +121,7 @@
       }
     </script>
 
-    <!-- Structured Data: FAQPage (Google & AI Answer Engines) -->
+    <!-- Structured Data: 5-Language FAQPage for Google & AI Search Engines (繁中 / 简中 / 日文 / 英文 / 印尼文) -->
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
@@ -108,31 +132,39 @@
             "name": "Who's COVER? 收錄哪些 hololive production 歌曲與成員？",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "依 COVER 株式會社最新官方架構收錄 hololive 與 HOLOSTARS 成員之原創曲（Original）與歌ってみた翻唱曲（Cover）；預設為獨唱曲庫，多人合唱曲可於點唱機面板開關獨立選配。"
+              "text": "依 COVER 株式會社最新官方架構收錄 hololive 與 HOLOSTARS 成員之公開原創曲（Original）與歌ってみた翻唱曲（Cover）；預設為獨唱曲庫，多人合唱曲可於點唱機面板開關獨立選配，並排除不公開與無聲影片。"
             }
           },
           {
             "@type": "Question",
-            "name": "多人派對模式需要安裝 App 嗎？最多可以幾人遊玩？",
+            "name": "Who's COVER? 猜歌游戏怎么玩？支持简体中文玩家和多人联机吗？",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "完全免安裝、免註冊。房主開房時可自由設定 2 至 20 人上限並產生 QR Code 邀請連結，好友使用手機或電腦掃碼即可跨裝置同步搶答。"
+              "text": "打开浏览器即可免费免安装游玩，支持单人挑战、单推专场（Oshi Mode）及 2–20 人扫码跨手机实时派对抢答；默认从人声精华片段开播，避免同首翻唱曲前奏雷同难以辨认，完成后可登录细粒度全球排行榜并导出黑胶成绩卡。"
             }
           },
           {
             "@type": "Question",
-            "name": "為什麼預設從人聲精華段起播而不是 0 秒前奏？",
+            "name": "Who's COVER? はどんなホロライブ楽曲クイズですか？アプリ不要で遊べますか？",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "許多熱門翻唱曲有多位成員翻唱，前奏幾乎相同難以辨識是哪位成員演唱。預設「人聲精華」可直接聽見歌聲特徵，也可隨時旋轉面板旋鈕改為「主歌開口」或「純前奏」模式。"
+              "text": "スマホ・PCのブラウザで登録・インストール不要で無料プレイできる、レトロジュークボックス風のホロライブ＆ホロスターズ（hololive production）オリジナル曲・歌ってみた対応イントロクイズです。ボーカルサビ頭出し、推し限定モード、2〜20人のQRコード同期パーティー対戦、条件別グローバルランキング、45 RPMレコード成績カード生成に対応しています。"
             }
           },
           {
             "@type": "Question",
-            "name": "Who's COVER? 支援哪些語言與分享功能？",
+            "name": "What is Who's COVER? and how does the hololive song quiz work?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "支援繁體中文（ZH）、英文（EN）、日文（JP）與印尼文（ID）四語切換，並於歌名欄獨立呈現日文原名；結算時可一鍵匯出 1080×1350 復古點唱機最速神曲 45 RPM 黑膠成績卡（附 QR Code）。"
+              "text": "Who's COVER? is a free browser-based retro jukebox song quiz covering hololive and HOLOSTARS original songs and covers. It starts clips at the vocal hook by default so different talents' covers of the same song are instantly recognizable, supports Oshi solo mode, 2–20 player QR party rooms, 9-dimension hardware-filtered global rankings, and shareable 45 RPM score cards."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Apa itu Who's COVER? dan bagaimana cara main kuis tebak lagu hololive & HOLOSTARS?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Who's COVER? adalah game web gratis bergaya jukebox retro untuk menebak lagu original dan cover (utattemita) member hololive & HOLOSTARS tanpa instalasi. Dilengkapi pemutaran cuplikan vokal otomatis, mode Oshi khusus satu talent, ruang pesta QR real-time 2–20 pemain, papan peringkat global, serta kartu skor 45 RPM untuk dibagikan ke Instagram, LINE, Facebook, X, dan Threads."
             }
           }
         ]
@@ -147,20 +179,33 @@
     />
   </head>
   <body>
-    <div id="root">
-      <!-- Static Semantic Fallback for Googlebot, OAI-SearchBot, PerplexityBot & ClaudeBot -->
-      <main style="max-width:760px;margin:2rem auto;padding:1.5rem;color:#e2e8f0;font-family:'Outfit','Noto Sans TC','Noto Sans JP',sans-serif;line-height:1.75;">
+    <div id="root"></div>
+    <!-- Multilingual Semantic Summary inside <noscript>: ZERO flash before JS intro animation, 100% readable by non-JS crawlers & AI bots -->
+    <noscript>
+      <main style="max-width:780px;margin:2rem auto;padding:1.5rem;color:#e2e8f0;font-family:'Outfit','Noto Sans TC','Noto Sans JP',sans-serif;line-height:1.75;">
         <h1>Who's COVER?｜hololive production song challenge</h1>
-        <p>曜映數位科技（Caelora Digital）打造的復古垂直播放機械點唱機風格 VTuber 猜歌互動網頁，收錄 hololive 與 HOLOSTARS 成員原創曲及歌ってみた翻唱曲，免費免安裝即開即玩。</p>
-        <h2>核心特色</h2>
-        <ul>
-          <li>hololive production 最新官方架構題庫：原創曲、翻唱曲與選配多人合唱曲，同步顯示日文原名</li>
-          <li>智慧人聲精華定位：預設直切歌聲段落避開翻唱前奏雷同，並支援主歌開口與 0 秒前奏模式</li>
-          <li>單推專場（Oshi Mode）與 2–20 人 QR 掃碼跨手機即時派對搶答</li>
-          <li>繁中／英／日／印尼四語介面與 1080×1350 本場最速神曲 45 RPM 黑膠成績卡匯出</li>
-        </ul>
+        <section lang="zh-Hant">
+          <h2>繁體中文｜hololive &amp; HOLOSTARS 復古點唱機猜歌挑戰</h2>
+          <p>曜映數位科技（Caelora Digital）打造的復古垂直播放機械點唱機風格 VTuber 猜歌網頁，收錄 hololive 與 HOLOSTARS 成員公開原創曲與歌ってみた翻唱曲，免費免安裝。支援智慧人聲精華閃猜、單推專場、2–20 人 QR 掃碼即時派對、9 維硬體面板細分排行榜與 45 RPM 黑膠成績卡分享。</p>
+        </section>
+        <section lang="zh-Hans">
+          <h2>简体中文｜hololive &amp; HOLOSTARS 复古点唱机猜歌挑战</h2>
+          <p>免费免安装的 hololive production（hololive 与 HOLOSTARS）原创曲与翻唱曲（歌ってみた）猜歌游戏。默认人声精华片段起播、支持单推专场（Oshi Mode）、2–20 人扫码跨设备派对抢答、多维度全球排行榜与黑胶战绩卡一键分享。</p>
+        </section>
+        <section lang="ja">
+          <h2>日本語｜ホロライブ＆ホロスターズ レトロジュークボックス楽曲クイズ</h2>
+          <p>hololive production（ホロライブ・ホロスターズ）所属タレントのオリジナル曲＆歌ってみたカバー曲を収録した無料ブラウザ楽曲クイズ。ボーカルサビ頭出し再生、推し限定モード、2〜20人QRコード同期パーティー対戦、細分化ランキング、45 RPM成績カード出力に対応。</p>
+        </section>
+        <section lang="en">
+          <h2>English｜Free hololive &amp; HOLOSTARS Retro Jukebox Song Quiz</h2>
+          <p>Play Who's COVER? free in your browser — a vintage vertical-play jukebox song challenge featuring hololive and HOLOSTARS originals and covers. Includes smart vocal-hook cues, Oshi-only mode, 2–20 player QR party rooms, fine-grained hardware-filtered global rankings, and 45 RPM vinyl score cards.</p>
+        </section>
+        <section lang="id">
+          <h2>Bahasa Indonesia｜Kuis Tebak Lagu hololive &amp; HOLOSTARS Gratis</h2>
+          <p>Mainkan Who's COVER? gratis langsung di browser HP atau PC — kuis tebak lagu original dan cover (utattemita) hololive &amp; HOLOSTARS bergaya jukebox retro. Dilengkapi cuplikan vokal pintar, mode Oshi, ruang pesta QR 2–20 pemain, papan peringkat global, dan kartu skor piringan hitam 45 RPM.</p>
+        </section>
       </main>
-    </div>
+    </noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

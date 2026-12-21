@@ -256,7 +256,7 @@ export const AnatomyVinylChanger: React.FC<AnatomyVinylChangerProps> = ({
     /* Full-Bleed Recessed Machined Glass Cutaway Chamber — 100% edge-to-edge, ZERO overlay text boxes! */
     <div
       onClick={onUnlockAudio}
-      className="relative w-full h-full min-h-[235px] sm:min-h-[260px] lg:min-h-0 rounded-[10px] overflow-hidden select-none flex flex-col border-2 border-[#394657]"
+      className="relative w-full h-full min-h-[235px] sm:min-h-[260px] lg:min-h-0 rounded-[10px] overflow-hidden select-none touch-pan-y flex flex-col border-2 border-[#394657]"
       style={{
         background: '#1b2636',
         boxShadow:

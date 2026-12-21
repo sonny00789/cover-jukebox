@@ -365,35 +365,35 @@ export const SpotlightTour: React.FC<SpotlightTourProps> = ({
 
           {/* ZONE 3: Chamfered Chrome Physical Navigation Keys */}
           <div className="px-3.5 py-2 grid grid-cols-2 gap-2">
-            <div className="hw-key-slot">
+            <div className="hw-key-slot min-w-0">
               <button
                 type="button"
                 disabled={stepIndex === 0}
                 onClick={() => onStepChange(Math.max(0, stepIndex - 1))}
-                className="hw-key w-full h-[32px] rounded-[5px] text-xs font-black inline-flex items-center justify-center gap-1 cursor-pointer disabled:opacity-35"
+                className="hw-key w-full h-[32px] px-2 rounded-[5px] text-xs font-black inline-flex items-center justify-center gap-1 min-w-0 cursor-pointer disabled:opacity-35"
               >
-                <ChevronLeft className="w-3.5 h-3.5" />
-                {prevLabel}
+                <ChevronLeft className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">{prevLabel}</span>
               </button>
             </div>
 
-            <div className="start-bezel-well h-[36px] !p-[2.5px] !rounded-[7px]">
+            <div className="start-bezel-well h-[36px] !p-[2.5px] !rounded-[7px] min-w-0">
               {!isLast ? (
                 <button
                   type="button"
                   onClick={() => onStepChange(stepIndex + 1)}
-                  className="start-glass-bar w-full h-full rounded-[5px] text-xs font-black inline-flex items-center justify-center gap-1 cursor-pointer"
+                  className="start-glass-bar w-full h-full px-2 rounded-[5px] text-xs font-black inline-flex items-center justify-center gap-1 min-w-0 cursor-pointer"
                 >
-                  <span className="relative z-10">{nextLabel}</span>
-                  <ChevronRight className="w-3.5 h-3.5 relative z-10" />
+                  <span className="relative z-10 truncate">{nextLabel}</span>
+                  <ChevronRight className="w-3.5 h-3.5 relative z-10 shrink-0" />
                 </button>
               ) : (
                 <button
                   type="button"
                   onClick={onFinish}
-                  className="start-glass-bar w-full h-full rounded-[5px] text-xs font-black inline-flex items-center justify-center gap-1 cursor-pointer"
+                  className="start-glass-bar w-full h-full px-2 rounded-[5px] text-xs font-black inline-flex items-center justify-center gap-1 min-w-0 cursor-pointer"
                 >
-                  <span className="relative z-10">{startLabel}</span>
+                  <span className="relative z-10 truncate">{startLabel}</span>
                 </button>
               )}
             </div>

@@ -418,7 +418,7 @@ export const AudioReactiveArch: React.FC<AudioReactiveArchProps> = ({
   return (
     <div
       ref={shellRef}
-      className="relative w-full max-w-[1160px] mx-auto pt-[26px] sm:pt-[34px] px-[22px] sm:px-[34px] pb-[10px] select-none"
+      className="relative w-full max-w-[1160px] mx-auto pt-[26px] sm:pt-[34px] px-[22px] sm:px-[34px] pb-[10px] select-none touch-pan-y"
     >
       {/* 60fps HiDPI Thick Glowing Wurlitzer 1015 Bubble-Tube Arch (48px side / 44px top bleed -> ZERO square glow edge!) */}
       <canvas

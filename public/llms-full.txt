@@ -1,0 +1,61 @@
+# Who's COVER?｜hololive production song challenge — Full Multilingual Reference
+
+Official URL: https://cover-jukebox.caeloradigital.com/
+Developer: 曜映數位科技 Caelora Digital (contact@caeloradigital.com)
+License / Fan-Work Status: Unofficial fan-made interactive music quiz following COVER Corp.'s derivative work guidelines. All audio plays via official YouTube embeds; all rights belong to COVER Corp. and respective copyright holders.
+
+---
+
+## 1. 繁體中文（Traditional Chinese / zh-Hant）
+- **產品定位**：以 1950 年代垂直播放機械點唱機（Vertical Play Jukebox）為核心美學的 hololive production 猜歌互動網頁，收錄 hololive 與 HOLOSTARS 成員之公開原創曲（Original）與歌ってみた翻唱曲（Cover）。
+- **核心特色**：
+  - 智慧人聲精華定位：預設直切歌曲人聲段落，解決多成員翻唱同首熱門曲時前奏相同難以辨識的痛點；亦可用旋鈕切換「主歌開口」或「0 秒純前奏」。
+  - 9 項 CNC 實體硬體面板篩選：品牌（hololive production / hololive / HOLOSTARS）、曲種（原創 / 全部 / 翻唱）、含多人合唱開關、單推專場（Oshi Mode）、組合期數、題數（10–30 題）、限時（無限制 / 30 秒 / 15 秒）、發行年份區間、人聲定位。
+  - 2–20 人跨手機 QR 掃碼即時派對包廂：房主統一控題、支援防重複暱稱檢查與同房排名結算。
+  - 細分化全球排行榜：與點唱機 9 項面板設定一一對應，支援實體旋鈕與推桿查詢同規則排行榜。
+  - 45 RPM 黑膠最速神曲成績卡：一鍵生成 1080×1350 PNG 並分享至 Instagram、LINE、Facebook、X、Threads。
+- **常見問題**：免費免安裝、免登入即可遊玩；題庫定期稽核排除不公開（Unlisted／Private）、無法嵌入及無聲曲目。
+
+---
+
+## 2. 简体中文（Simplified Chinese / zh-Hans）
+- **产品简介**：Who's COVER? 是面向 hololive 与 HOLOSTARS 粉丝打造的复古机械点唱机风格免费在线猜歌挑战游戏，涵盖旗下成员的公开原创曲与翻唱曲（歌ってみた）。
+- **核心亮点**：
+  - 智能人声高潮起播：默认跳过前奏直接切入人声精华，轻松通过成员声线分辨同一首翻唱金曲；也支持主歌开口与 0 秒纯前奏挑战。
+  - 单推专场与全维度筛选：支持按品牌、原创/翻唱、是否包含多人合唱、单推成员（Oshi）、期数组合、题数、限时、发行年份与切片位置自由组合出题。
+  - 2–20 人扫码多人派对：无需下载 App 或注册账号，生成 6 位房号与二维码即可跨手机/电脑同步抢答。
+  - 细粒度全球排行榜：按面板 9 项条件独立分榜，支持旋钮直接切换对应榜单并登录成绩。
+  - 45 RPM 黑胶战绩卡：自动记录本场最快答对歌曲的封面与反应毫秒数，支持一键保存与分享至各大社交平台。
+
+---
+
+## 3. 日本語（Japanese / ja）
+- **サービス概要**：Who's COVER? は、1950年代の縦型再生レトロジュークボックスをモチーフにした、hololive production（ホロライブ・ホロスターズ）所属タレントのオリジナル曲および「歌ってみた」カバー曲対応の無料ブラウザ楽曲クイズです。
+- **主な機能**：
+  - ボーカルサビ頭出し再生：人気ボカロ曲やJ-POPの「歌ってみた」でイントロが同一になる問題を解消するため、デフォルトで歌声パートから再生。ノブ操作で「Aメロ」「0秒イントロ」にも切替可能。
+  - 推し限定モード＆9項目ハードウェア絞り込み：ブランド（hololive production / hololive / HOLOSTARS）、オリジナル／カバー、コラボ曲含むトグル、推しタレント指定、ユニット・期生、問題数、制限時間、リリース年代、再生位置を自在に指定。
+  - 2〜20人 QRコード同期パーティー対戦：アプリ不要・登録不要でルーム作成し、スマホやPCからQR読み取りでリアルタイム早押し対戦。
+  - 条件別グローバルランキング：パネルの9項目の組み合わせごとにスコアを登録・比較可能。
+  - 45 RPM レコード風成績カード：最速正解曲のジャケット・反応時間・ランクを1080×1350 PNGで生成し、Instagram・LINE・Facebook・X・Threadsへ共有可能。
+
+---
+
+## 4. English (en)
+- **Overview**: Who's COVER? is a free, zero-install retro mechanical jukebox music quiz built for fans of COVER Corp.'s hololive and HOLOSTARS talents, spanning verified public original songs and cover songs (utattemita).
+- **Key Features**:
+  - Smart Vocal-Hook Cues: Defaults to jumping straight into vocal sections so multiple talents' covers of the same track are distinguishable by voice; players can also twist the cue knob to Opening Verse or 0s Intro (Hard).
+  - 9-Dimension Analog Hardware Console: Filter by Brand (hololive production / hololive / HOLOSTARS), Song Type (Original / All / Cover), Collabs toggle, Oshi solo talent picker, Unit/Gen, Round Count (10–30), Timer (No limit / 30s / 15s), Year Range, and Clip Cue.
+  - 2–20 Player Real-Time QR Party Rooms: Host-controlled synced quizzes with duplicate-nickname guards and live room standings.
+  - Hardware-Filtered Global Leaderboards: Rankings scoped accurately to each 9-setting ruleset, navigable via the same physical rotary knobs and sliders.
+  - Shareable 45 RPM Score Cards: Exports 1080×1350 PNG cards featuring your fastest correct hit and QR code, with one-tap sharing to Instagram, LINE, Facebook, X, and Threads.
+
+---
+
+## 5. Bahasa Indonesia (id)
+- **Ringkasan**: Who's COVER? adalah game web kuis tebak lagu gratis tanpa instalasi bergaya jukebox mekanis retro untuk lagu original dan cover (utattemita) talent hololive & HOLOSTARS (termasuk hololive Indonesia, Jepang, Inggris, DEV_IS, dan HOLOSTARS).
+- **Fitur Unggulan**:
+  - Cuplikan Vokal Pintar: Secara default memutar langsung bagian vokal agar lagu cover populer yang dinyanyikan banyak member mudah dikenali dari suaranya; dapat diubah lewat kenop ke Awal Bait atau Intro 0 detik.
+  - Filter Panel 9 Dimensi & Mode Oshi: Atur Brand, Original/Cover, lagu kolaborasi, Oshi tunggal, Unit/Generasi, jumlah soal (10–30), batas waktu, tahun rilis, dan posisi cuplikan.
+  - Mode Pesta QR Real-Time (2–20 Pemain): Buat ruang dan bagikan QR Code atau tautan undangan untuk bermain bersama teman lintas HP dan PC tanpa login.
+  - Papan Peringkat Global Terperinci: Peringkat dipisahkan akurat sesuai 9 kombinasi setelan panel menggunakan kenop & slider yang sama.
+  - Kartu Skor Piringan Hitam 45 RPM: Ekspor gambar PNG 1080×1350 lengkap dengan lagu tercepat dan QR Code untuk dibagikan ke Instagram, LINE, Facebook, X, dan Threads.

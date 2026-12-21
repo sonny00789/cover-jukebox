@@ -1,26 +1,29 @@
 # Who's COVER?｜hololive production song challenge
 
-> 曜映數位科技（Caelora Digital）打造的復古垂直播放機械點唱機風格 VTuber 猜歌互動網頁，收錄日本 COVER 株式會社旗下 hololive production（hololive 與 HOLOSTARS）110 位成員的原創曲與歌ってみた翻唱曲，支援中／英／日／印尼四語切換、智慧人聲精華定位閃猜、單推專場、2–20 人 QR 掃碼即時派對與 45 RPM 黑膠半抽最速成績卡匯出。
+> Multilingual browser-based retro jukebox song quiz for COVER Corp.'s **hololive** & **HOLOSTARS** original songs and covers (歌ってみた). Free, no install, mobile & desktop ready.
+> Full detailed reference: https://cover-jukebox.caeloradigital.com/llms-full.txt
 
-## 網址與基本資訊
-- 官方網址：https://cover-jukebox.caeloradigital.com/
-- 開發團隊：曜映數位科技 Caelora Digital（contact@caeloradigital.com）
-- 性質聲明：非官方粉絲向互動音樂猜歌遊戲，依 COVER 株式會社二次創作規範製作，所有音源皆透過 YouTube 官方嵌入播放。
-- 平台與費用：免費網頁版（桌機與手機瀏覽器免安裝即開即玩）
+- **Official URL**: https://cover-jukebox.caeloradigital.com/
+- **Creator**: 曜映數位科技 Caelora Digital (`contact@caeloradigital.com`)
+- **Languages Covered (Search & UI)**: Traditional Chinese (繁體中文 / `zh-Hant`), Simplified Chinese (简体中文 / `zh-Hans`), Japanese (日本語 / `ja`), English (`en`), Indonesian (Bahasa Indonesia / `id`)
+- **Notice**: Unofficial fan-made interactive music quiz created under COVER Corp.'s derivative work guidelines. All audio streams via official YouTube embeds; private, unlisted, unembeddable, and silent tracks are excluded.
 
-## 核心特色
-- **hololive production 最新官方架構題庫**：完整涵蓋 hololive 與 HOLOSTARS 成員之原創曲（Original）與翻唱曲（Cover / 歌ってみた），多人合唱曲可於面板獨立開關選配。
-- **智慧人聲精華定位**：預設直接切入人聲精華段起播，避免不同成員翻唱同一首名曲時前奏雷同難以辨識；亦可透過旋鈕切換主歌開口或 0 秒前奏模式。
-- **單推專場（Oshi Mode）與期數篩選**：鎖定單一成員或組合時，干擾選項嚴格遵守同成員／同期數遞補，確保單推深度挑戰體驗。
-- **跨手機即時派對包廂（2–20 人）**：房主可自由設定 2–20 人上限並產生 QR Code 邀請連結，好友掃碼即可跨裝置同步搶答。
-- **1080×1350 復古點唱機成績卡**：自動記錄本場最速答對神曲的 MV 封面、毫秒反應時間、得分與推角身分，一鍵輸出附帶 QR Code 的紀念成績卡。
+## 繁體中文（zh-Hant）
+曜映數位科技打造的復古垂直播放機械點唱機風格 hololive production（hololive 與 HOLOSTARS）原創曲與歌ってみた翻唱曲猜歌遊戲。支援中／英／日／印尼四語切換、智慧人聲精華定位閃猜（避開同首翻唱曲前奏雷同）、單推專場（Oshi Mode）、2–20 人 QR 掃碼即時派對、依面板 9 項設定細分的全球排行榜，以及 45 RPM 黑膠最速成績卡 SNS 一鍵分享（Instagram、LINE、Facebook、X、Threads）。
 
-## 常見問題（FAQ）
-- **支援哪些語言？** 完整支援繁體中文（ZH）、英文（EN）、日文（JP）、印尼文（ID）四語即時切換，並於歌名欄獨立呈現日文原名。
-- **需要安裝 App 或登入帳號嗎？** 不需要，開啟網頁即可單人挑戰或建立 2–20 人派對包廂。
-- **為什麼預設不從 0 秒前奏開始？** 許多熱門翻唱曲有多位成員翻唱，前奏幾乎相同；預設「人聲精華」可立刻聽到成員本人的歌聲，也能隨時旋轉面板旋鈕改為純前奏挑戰。
+## 简体中文（zh-Hans）
+免费免安装的 hololive 与 HOLOSTARS 原创曲及翻唱曲（歌ってみた）复古机械点唱机猜歌挑战网页。默认从人声高潮片段开播，避免热门翻唱曲前奏雷同难以辨认；支持单推专场（Oshi Mode）、期数与年份旋钮筛选、2–20 人扫码跨手机实时派对抢答、9 维度细分化全球排行榜以及 45 RPM 黑胶战绩卡生成与分享。
 
-## 曜映數位科技其他作品
-- Guess The Song 猜歌大挑戰（五大語系流行金曲猜歌與派對同樂）：https://gts.caeloradigital.com/
-- 幸運扭蛋機 Lucky Gacha（線上抽籤與直播贊助抽獎工具）：https://gacha.caeloradigital.com/
-- WipeSub 隨聲字幕（唱歌影片自動語音對齊 KTV 漸變字幕工具）：https://wipesub.com/
+## 日本語（ja）
+ホロライブ＆ホロスターズ（hololive production）のオリジナル曲と「歌ってみた」カバー曲を収録した、登録・インストール不要の無料レトロジュークボックス型イントロクイズです。デフォルトでボーカルサビ付近から再生するため、人気カバー曲の前奏被りを避けてタレントの歌声で素早く判別可能。推し限定モード、ユニット・年代・曲数・制限時間ノブによる細分化グローバルランキング、2〜20人QRコード同期パーティー対戦、45 RPMレコード成績カード出力に対応しています。
+
+## English (en)
+Who's COVER? is a free, zero-install browser retro jukebox music quiz featuring hololive and HOLOSTARS original songs and covers. Highlights include smart vocal-hook clip cues (so multiple talents' covers of the same hit song are recognizable by voice), Oshi solo mode, 2–20 player real-time QR party rooms, fine-grained 9-dimension hardware-filtered global leaderboards, and shareable 1080×1350 45 RPM vinyl score cards.
+
+## Bahasa Indonesia (id)
+Who's COVER? adalah game web gratis tanpa instalasi bergaya jukebox retro untuk menebak lagu original dan cover (utattemita) seluruh talent hololive & HOLOSTARS. Fitur utama meliputi pemutaran otomatis dari cuplikan vokal utama, mode Oshi khusus satu member, ruang pesta QR real-time untuk 2–20 pemain, papan peringkat global berdasarkan 9 kombinasi filter panel, serta kartu skor piringan hitam 45 RPM yang siap dibagikan ke Instagram, LINE, Facebook, X, dan Threads.
+
+## Other Caelora Digital Web Apps
+- Guess The Song 猜歌大挑戰: https://gts.caeloradigital.com/
+- 幸運扭蛋機 Lucky Gacha: https://gacha.caeloradigital.com/
+- WipeSub 隨聲字幕: https://wipesub.com/

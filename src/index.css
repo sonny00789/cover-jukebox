@@ -18,12 +18,18 @@
     background: #060b14;
     color: #f1f5f9;
     font-family: 'Outfit', 'Noto Sans TC', 'Noto Sans JP', system-ui, -apple-system, sans-serif;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  html,
+  body {
+    overflow-x: clip;
   }
 }
 
-/* Studio ambient backdrop behind the responsive jukebox */
+/* Studio ambient backdrop behind the responsive jukebox (100svh prevents iOS Safari URL-bar resize scroll jumps!) */
 .studio-stage {
-  min-height: 100dvh;
+  min-height: 100svh;
   width: 100%;
   background:
     radial-gradient(ellipse 68% 52% at 24% 48%, rgba(39, 199, 255, 0.11) 0%, transparent 62%),
@@ -857,6 +863,10 @@
   pointer-events: none;
 }
 
+.jb-scroll {
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-y: contain;
+}
 .jb-scroll::-webkit-scrollbar {
   width: 6px;
 }

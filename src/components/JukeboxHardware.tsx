@@ -181,7 +181,7 @@ interface HorizontalSlotSliderProps {
   leftLabel: string;
   midLabel: string;
   rightLabel: string;
-  value: 'original' | 'all' | 'cover';
+  value: 'original' | 'all' | 'cover' | 'ANY';
   onChange: (val: 'original' | 'all' | 'cover') => void;
 }
 
@@ -192,7 +192,8 @@ export const HorizontalSlotSlider: React.FC<HorizontalSlotSliderProps> = ({
   value,
   onChange,
 }) => {
-  const posPct = value === 'original' ? 14 : value === 'all' ? 50 : 86;
+  const isAny = value === 'ANY';
+  const posPct = value === 'original' ? 14 : value === 'cover' ? 86 : 50;
 
   return (
     <div className="flex flex-col gap-1 w-full">
@@ -200,8 +201,12 @@ export const HorizontalSlotSlider: React.FC<HorizontalSlotSliderProps> = ({
         <button
           type="button"
           onClick={() => onChange('original')}
-          className={`cursor-pointer transition ${
-            value === 'original' ? 'text-[#052942] font-black' : 'text-[#1e2b3e] hover:text-black'
+          className={`cursor-pointer whitespace-nowrap transition ${
+            value === 'original'
+              ? 'text-[#052942] font-black'
+              : isAny
+                ? 'text-[#3d4c61] opacity-70 hover:opacity-100'
+                : 'text-[#1e2b3e] hover:text-black'
           }`}
         >
           {leftLabel}
@@ -210,7 +215,7 @@ export const HorizontalSlotSlider: React.FC<HorizontalSlotSliderProps> = ({
           type="button"
           onClick={() => onChange('all')}
           title={midLabel}
-          className={`cursor-pointer transition text-[9.5px] tracking-tight ${
+          className={`cursor-pointer whitespace-nowrap transition text-[9.5px] tracking-tight ${
             value === 'all' ? 'text-[#1e2b3e] font-black' : 'text-[#3d4c61] opacity-70 hover:opacity-100'
           }`}
         >
@@ -219,8 +224,12 @@ export const HorizontalSlotSlider: React.FC<HorizontalSlotSliderProps> = ({
         <button
           type="button"
           onClick={() => onChange('cover')}
-          className={`cursor-pointer transition ${
-            value === 'cover' ? 'text-[#1c1e52] font-black' : 'text-[#1e2b3e] hover:text-black'
+          className={`cursor-pointer whitespace-nowrap transition ${
+            value === 'cover'
+              ? 'text-[#1c1e52] font-black'
+              : isAny
+                ? 'text-[#3d4c61] opacity-70 hover:opacity-100'
+                : 'text-[#1e2b3e] hover:text-black'
           }`}
         >
           {rightLabel}
@@ -254,9 +263,11 @@ export const HorizontalSlotSlider: React.FC<HorizontalSlotSliderProps> = ({
         <div
           style={{
             left: `${posPct}%`,
-            transition: 'left 210ms cubic-bezier(0.22, 1.18, 0.36, 1)',
+            transition: 'left 210ms cubic-bezier(0.22, 1.18, 0.36, 1), opacity 180ms ease',
           }}
-          className="pointer-events-none absolute -translate-x-1/2 w-[18px] h-[25px] rounded-[3.5px] bg-gradient-to-b from-[#f8fafc] via-[#c1ccd9] to-[#637286] border border-[#172233] shadow-[0_5px_8px_rgba(4,9,18,0.68),0_1px_2px_rgba(0,0,0,0.5),inset_0_1.5px_1px_rgba(255,255,255,0.98),inset_0_-2px_2px_rgba(18,28,44,0.45)] flex flex-col items-center justify-center gap-[2.5px]"
+          className={`pointer-events-none absolute -translate-x-1/2 w-[18px] h-[25px] rounded-[3.5px] bg-gradient-to-b from-[#f8fafc] via-[#c1ccd9] to-[#637286] border border-[#172233] shadow-[0_5px_8px_rgba(4,9,18,0.68),0_1px_2px_rgba(0,0,0,0.5),inset_0_1.5px_1px_rgba(255,255,255,0.98),inset_0_-2px_2px_rgba(18,28,44,0.45)] flex flex-col items-center justify-center gap-[2.5px] ${
+            isAny ? 'opacity-55 saturate-50' : ''
+          }`}
         >
           <span className="w-[12px] h-[1px] bg-slate-700/80 shadow-[0_1px_0_rgba(255,255,255,0.7)]" />
           <span className="w-[12px] h-[2.5px] rounded-full bg-gradient-to-r from-[#877452] via-[#efe3c8] to-[#877452] border-[0.4px] border-[#3d3322]" />
@@ -332,6 +343,7 @@ interface IntegratedCollabButtonProps {
   label: string;
   title?: string;
   checked: boolean;
+  indeterminate?: boolean;
   onToggle: () => void;
 }
 
@@ -339,17 +351,22 @@ export const IntegratedCollabButton: React.FC<IntegratedCollabButtonProps> = ({
   label,
   title,
   checked,
+  indeterminate = false,
   onToggle,
 }) => (
   <button
     type="button"
     role="switch"
-    aria-checked={checked}
+    aria-checked={indeterminate ? 'mixed' : checked}
     onClick={onToggle}
     title={title || label}
     className="flex flex-col items-center justify-center gap-1 cursor-pointer group select-none"
   >
-    <span className="text-[10px] sm:text-[10.5px] font-bold text-[#141f30] leading-none whitespace-nowrap drop-shadow-[0_1px_0_rgba(255,255,255,0.48)]">
+    <span
+      className={`text-[10px] sm:text-[10.5px] font-bold leading-none whitespace-nowrap drop-shadow-[0_1px_0_rgba(255,255,255,0.48)] ${
+        indeterminate ? 'text-[#33445a]' : 'text-[#141f30]'
+      }`}
+    >
       {label}
     </span>
     <div className="flex items-center gap-1.5">
@@ -357,14 +374,20 @@ export const IntegratedCollabButton: React.FC<IntegratedCollabButtonProps> = ({
         className={`w-[7.5px] h-[7.5px] rounded-full border border-slate-900 transition-all duration-200 ${
           checked
             ? 'bg-[#56ebff] shadow-[0_0_8px_#27c7ff,inset_0_1px_1px_#ffffff]'
-            : 'bg-slate-700/80 shadow-inner'
+            : indeterminate
+              ? 'bg-amber-300/75 shadow-[0_0_6px_rgba(251,191,36,0.55)]'
+              : 'bg-slate-700/80 shadow-inner'
         }`}
       />
       {/* Deep CNC Machined Socket + Tactile 3D Domed Plunger Cap */}
       <span className="cnc-round-btn-well w-[28px] h-[28px] rounded-full p-[3px] flex items-center justify-center">
         <span
           className={`cnc-round-btn-cap w-full h-full rounded-full relative flex items-center justify-center ${
-            checked ? 'cnc-round-btn-cap-active' : 'group-hover:brightness-106'
+            checked
+              ? 'cnc-round-btn-cap-active'
+              : indeterminate
+                ? 'opacity-70 group-hover:brightness-106'
+                : 'group-hover:brightness-106'
           }`}
         >
           {/* Specular top crescent highlight on domed chrome cap */}
@@ -385,6 +408,7 @@ interface PrecisionRotaryKnobProps {
   value: string;
   onChange: (val: string) => void;
   startAngle?: number;
+  dimWhenValue?: string;
 }
 
 export const PrecisionRotaryKnob: React.FC<PrecisionRotaryKnobProps> = ({
@@ -393,6 +417,7 @@ export const PrecisionRotaryKnob: React.FC<PrecisionRotaryKnobProps> = ({
   value,
   onChange,
   startAngle = -115,
+  dimWhenValue,
 }) => {
   const idx = Math.max(
     0,
@@ -403,6 +428,7 @@ export const PrecisionRotaryKnob: React.FC<PrecisionRotaryKnobProps> = ({
   const angle = count === 1 ? 0 : startAngle + (idx / (count - 1)) * span;
   const activeOption = options[idx];
   const activeDisplay = activeOption?.shortLabel || activeOption?.label || '';
+  const isDimmed = dimWhenValue !== undefined && value === dimWhenValue;
 
   const handleTwist = () => {
     onChange(options[(idx + 1) % count].value);
@@ -431,7 +457,7 @@ export const PrecisionRotaryKnob: React.FC<PrecisionRotaryKnobProps> = ({
                 y1={y1}
                 x2={x2}
                 y2={y2}
-                stroke={isNearActive ? '#0284c7' : isMajor ? '#0f172a' : '#2f3d50'}
+                stroke={isNearActive ? (isDimmed ? '#64748b' : '#0284c7') : isMajor ? '#0f172a' : '#2f3d50'}
                 strokeWidth={isNearActive ? 2.2 : isMajor ? 1.7 : 1.1}
                 strokeLinecap="round"
               />
@@ -552,8 +578,12 @@ export const PrecisionRotaryKnob: React.FC<PrecisionRotaryKnobProps> = ({
       </div>
 
       {/* Dark Micro-LED Readout + Native Select Overlay */}
-      <div className="relative w-full max-w-[68px] h-[14px] rounded-[3px] bg-[#141e2f] border border-slate-700/90 shadow-[inset_0_1px_3px_rgba(0,0,0,0.88),0_1px_0_rgba(255,255,255,0.48)] flex items-center justify-center">
-        <span className="text-[8.5px] font-bold text-[#8eeaff] tracking-tight leading-none whitespace-nowrap px-0.5">
+      <div className="relative w-full max-w-[68px] h-[16px] rounded-[3px] bg-[#141e2f] border border-slate-700/90 shadow-[inset_0_1px_3px_rgba(0,0,0,0.88),0_1px_0_rgba(255,255,255,0.48)] flex items-center justify-center overflow-hidden px-1">
+        <span
+          className={`text-[8.5px] font-bold tracking-tight leading-tight whitespace-nowrap truncate max-w-full ${
+            isDimmed ? 'text-slate-400' : 'text-[#8eeaff]'
+          }`}
+        >
           {activeDisplay}
         </span>
         <select

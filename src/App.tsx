@@ -22,7 +22,9 @@ import {
   Copy,
   Check,
   Crown,
+  Award,
   Download,
+  Share2,
   Search,
   RotateCcw,
   ArrowUpRight,
@@ -68,6 +70,14 @@ import {
   MechanicalQuizOptionDrum,
   getCleanJpTitle,
 } from './components/SplitFlapDrum';
+import {
+  createBroadLeaderboardFilters,
+  fetchLeaderboard,
+  filtersFromGameSettings,
+  submitLeaderboardEntry,
+  type LeaderboardEntry,
+  type LeaderboardFilterQuery,
+} from './leaderboardClient';
 import { renderResultCardDataUrl, type PartyStandingEntry } from './utils/resultCardCanvas';
 
 const STORAGE_KEY = 'whos_cover_prefs_v5';
@@ -209,6 +219,7 @@ export default function App() {
   const [introFading, setIntroFading] = useState(false);
   const introVideoRef = useRef<HTMLVideoElement | null>(null);
   const introDismissedRef = useRef(false);
+  const introAudioStartedRef = useRef(false);
 
   const dismissIntro = () => {
     if (introDismissedRef.current) return;
@@ -301,8 +312,30 @@ export default function App() {
   const [tourStep, setTourStep] = useState(0);
   const [talentQuery, setTalentQuery] = useState('');
   const [showTalentPicker, setShowTalentPicker] = useState(false);
+  const [talentPickerTarget, setTalentPickerTarget] = useState<'lobby' | 'leaderboard'>('lobby');
   const [showAbout, setShowAbout] = useState(false);
+  const [showShareModal, setShowShareModal] = useState(false);
+  const [shareCardDataUrl, setShareCardDataUrl] = useState<string | null>(null);
+  const [isGeneratingShareCard, setIsGeneratingShareCard] = useState(false);
+  const [copiedShareText, setCopiedShareText] = useState(false);
+  const [igShareToast, setIgShareToast] = useState(false);
   const [resultRightTab, setResultRightTab] = useState<'standings' | 'setlist'>('standings');
+
+  // Global Leaderboard state (Cloudflare D1 /api/leaderboard with local preview fallback)
+  const [currentRunId, setCurrentRunId] = useState<string>(() => `run_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`);
+  const [showLeaderboardModal, setShowLeaderboardModal] = useState(false);
+  const [lbEntries, setLbEntries] = useState<LeaderboardEntry[]>([]);
+  const [lbTotal, setLbTotal] = useState(0);
+  const [lbSource, setLbSource] = useState<'cloud' | 'local'>('cloud');
+  const [lbFilters, setLbFilters] = useState<LeaderboardFilterQuery>(() =>
+    createBroadLeaderboardFilters()
+  );
+  const [lbLoading, setLbLoading] = useState(false);
+  const [lbNameInput, setLbNameInput] = useState(() => loadSavedPlayerName());
+  const [lbNameError, setLbNameError] = useState<string | null>(null);
+  const [lbSubmitting, setLbSubmitting] = useState(false);
+  const [submittedLbRun, setSubmittedLbRun] = useState<{ runId: string; rank: number; total: number } | null>(null);
+  const lbInputRef = useRef<HTMLInputElement | null>(null);
 
   // Lobby Jukebox + Anatomy 3D 7-stage mechanical record-changer state
   const [lobbyTrack, setLobbyTrack] = useState<CoverSong | null>(null);
@@ -646,9 +679,15 @@ export default function App() {
       return;
     }
 
-    // Pause old deck & immediately prime/verify next track on standby deck DURING the 2.25s vinyl swap!
-    engineRef.current?.pause();
-    engineRef.current?.preloadTrack(pick.id, 'vocal', pick.type === 'cover', pick.duration);
+    // Pause old deck & prime/verify next track during the 2.25s vinyl swap!
+    // On mobile single-deck, prime SILENTLY MUTED synchronously inside the tap gesture so iOS Safari unlocks
+    // & buffers Deck 0 during the swap, then unmutes with 0ms lag at needle touchdown!
+    if (engineRef.current?.isMobileSingleDeck()) {
+      engineRef.current.primeMutedFromGesture(pick.id, 'vocal', pick.type === 'cover', pick.duration);
+    } else {
+      engineRef.current?.pause();
+      engineRef.current?.preloadTrack(pick.id, 'vocal', pick.type === 'cover', pick.duration);
+    }
     setLobbyTrack(pick);
     const changerMounted = screenRef.current === 'lobby' || screenRef.current === 'playing';
     scheduleAudioAfterSwap(() => {
@@ -657,6 +696,17 @@ export default function App() {
     }, changerMounted);
   };
 
+  // Pre-select the first lobby track immediately once catalog loads (even while intro plays) so
+  // tapping "Skip Intro" or "進入包廂" has a real track ready to unlock YouTube Deck 0 synchronously!
+  useEffect(() => {
+    if (!catalog || lobbyTrack) return;
+    const initial = pickNextLobbySong(catalog);
+    if (!initial) return;
+    nextLobbyTrackRef.current = pickNextLobbySong(catalog, initial.id);
+    lobbyTrackRef.current = initial;
+    setLobbyTrack(initial);
+  }, [catalog, lobbyTrack]);
+
   // Track previous screen so returning from party_room -> lobby never interrupts the spinning jukebox song!
   // Also wait until Caelora Digital intro splash finishes (!showIntro) so lobby audio never clashes with intro video!
   const prevScreenRef = useRef(screen);
@@ -664,11 +714,73 @@ export default function App() {
     const prev = prevScreenRef.current;
     prevScreenRef.current = screen;
     if (!catalog || screen !== 'lobby' || showIntro) return;
-    // Only auto-pick a track on initial load (!lobbyTrack) or when returning from an active game/result!
-    if (!lobbyTrack || prev === 'playing' || prev === 'result') {
-      spinRandomLobbyTrack(catalog, Boolean(lobbyTrack));
+    if (prev === 'playing' || prev === 'result') {
+      introAudioStartedRef.current = true;
+      spinRandomLobbyTrack(catalog, Boolean(lobbyTrackRef.current));
+      return;
+    }
+    // First entry into Lobby after intro finished automatically (not via Skip button):
+    if (!introAudioStartedRef.current) {
+      introAudioStartedRef.current = true;
+      const track = lobbyTrackRef.current || pickNextLobbySong(catalog);
+      if (!track) return;
+      if (!lobbyTrackRef.current) {
+        lobbyTrackRef.current = track;
+        setLobbyTrack(track);
+      }
+      const upcoming = nextLobbyTrackRef.current || pickNextLobbySong(catalog, track.id);
+      nextLobbyTrackRef.current = upcoming;
+      setIsSwapping(false);
+      engineRef.current?.playSmartClip(track.id, 'vocal', track.type === 'cover', null, null, track.duration);
+      if (upcoming) schedulePreload(upcoming, 'vocal', 700);
     }
   }, [catalog, screen, showIntro]);
+
+  // Global first-gesture mobile/desktop audio unlock: if the browser blocked initial autoplay after intro,
+  // the user's VERY FIRST real tap (NOT a vertical scroll drag!) starts sound immediately (no Pause->Play dance!).
+  useEffect(() => {
+    if (showIntro || audioUnlocked || userPausedLobby || !lobbyTrack) return;
+    if (screen !== 'lobby' && screen !== 'party_room') return;
+
+    let lastAttemptTs = 0;
+    let touchStartPos: { x: number; y: number } | null = null;
+
+    const handleTouchStart = (ev: TouchEvent) => {
+      const t0 = ev.touches?.[0];
+      touchStartPos = t0 ? { x: t0.clientX, y: t0.clientY } : null;
+    };
+
+    const handleFirstGestureUnlock = (ev: Event) => {
+      if (engineRef.current?.isUnlocked() || userPausedLobbyRef.current || isSwappingRef.current) return;
+      if (ev.type === 'touchend') {
+        const te = ev as TouchEvent;
+        const tEnd = te.changedTouches?.[0];
+        if (touchStartPos && tEnd) {
+          const dist = Math.hypot(tEnd.clientX - touchStartPos.x, tEnd.clientY - touchStartPos.y);
+          touchStartPos = null;
+          // Ignore vertical/horizontal scroll swipes so scrolling stays 100% fluid!
+          if (dist > 10) return;
+        }
+      }
+      const now = performance.now();
+      if (now - lastAttemptTs < 450) return;
+      const target = ev.target as HTMLElement | null;
+      if (target?.closest?.('[data-audio-self-handled="1"]')) return;
+      const track = lobbyTrackRef.current;
+      if (!track) return;
+      lastAttemptTs = now;
+      engineRef.current?.playSmartClip(track.id, 'vocal', track.type === 'cover', null, null, track.duration);
+    };
+
+    window.addEventListener('touchstart', handleTouchStart, { capture: true, passive: true });
+    window.addEventListener('touchend', handleFirstGestureUnlock, { capture: true, passive: true });
+    window.addEventListener('click', handleFirstGestureUnlock, { capture: true });
+    return () => {
+      window.removeEventListener('touchstart', handleTouchStart, { capture: true });
+      window.removeEventListener('touchend', handleFirstGestureUnlock, { capture: true });
+      window.removeEventListener('click', handleFirstGestureUnlock, { capture: true });
+    };
+  }, [showIntro, audioUnlocked, userPausedLobby, lobbyTrack, screen]);
 
   const availableGens = useMemo(() => {
     if (!catalog) return [];
@@ -1104,8 +1216,9 @@ export default function App() {
   const startSoloGame = () => {
     const built = buildQuiz();
     if (!built) return;
-    engineRef.current?.unlockFromGesture(built.qs[0].answer.id);
     setAudioPlayBlocked(false);
+    setCurrentRunId(`run_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`);
+    setSubmittedLbRun(null);
     const fromLobby = screen === 'lobby';
     clearSwapTimer();
     setQuestions(built.qs);
@@ -1128,8 +1241,18 @@ export default function App() {
     if (fromLobby) {
       // Coming from Lobby where AnatomyVinylChanger is mounted: pre-buffer Q1 during the 2.25s swap
       // so the 1s clip launches cleanly the exact instant the needle lands on the groove!
-      engineRef.current?.pause();
-      engineRef.current?.preloadTrack(first.id, settings.playOffset, first.type === 'cover', first.duration);
+      // On mobile single-deck, prime SILENTLY MUTED synchronously inside START tap (never pause() which cancels iOS gesture!).
+      if (engineRef.current?.isMobileSingleDeck()) {
+        engineRef.current.primeMutedFromGesture(
+          first.id,
+          settings.playOffset,
+          first.type === 'cover',
+          first.duration
+        );
+      } else {
+        engineRef.current?.pause();
+        engineRef.current?.preloadTrack(first.id, settings.playOffset, first.type === 'cover', first.duration);
+      }
       scheduleAudioAfterSwap(() => {
         questionStartTsRef.current = performance.now();
         engineRef.current?.playSmartClip(
@@ -1524,6 +1647,8 @@ export default function App() {
 
           clearSwapTimer();
           setAudioPlayBlocked(false);
+          setCurrentRunId(`run_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`);
+          setSubmittedLbRun(null);
           setIsSwapping(false);
           setPlayMode('party');
           playModeRef.current = 'party';
@@ -1719,7 +1844,13 @@ export default function App() {
 
     // Synchronously unlock YouTube Deck 0 inside this real user tap gesture (critical for iOS Safari / mobile auto-play!)
     setUserPausedLobby(false);
-    engineRef.current?.unlockFromGesture(lobbyTrack?.id);
+    const seed = lobbyTrackRef.current;
+    if (seed) {
+      introAudioStartedRef.current = true;
+      engineRef.current?.playSmartClip(seed.id, 'vocal', seed.type === 'cover', null, null, seed.duration);
+    } else {
+      engineRef.current?.unlockFromGesture();
+    }
 
     if (hadSupabasePeek) {
       window.setTimeout(() => {
@@ -1734,8 +1865,9 @@ export default function App() {
     if (!isHost) return;
     const built = buildQuiz();
     if (!built) return;
-    engineRef.current?.unlockFromGesture(built.qs[0].answer.id);
     setAudioPlayBlocked(false);
+    setCurrentRunId(`run_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`);
+    setSubmittedLbRun(null);
     clearSwapTimer();
     setIsSwapping(false);
     questionsRef.current = built.qs;
@@ -1903,34 +2035,97 @@ export default function App() {
     [partyStandings]
   );
 
-  const downloadResultCard = async () => {
-    const cCount = records.filter((r) => r.isCorrect).length;
-    const acc = records.length ? Math.round((cCount / records.length) * 100) : 0;
-    const rank = getRankTitle(acc, t.rankTitles);
+  const shareBaseUrl =
+    typeof window !== 'undefined' && /^https?:/.test(window.location.origin) && !/127\.0\.0\.1|localhost/.test(window.location.hostname)
+      ? `${window.location.origin}${window.location.pathname}`
+      : 'https://cover-jukebox.caeloradigital.com/';
+
+  const activeFilterTag = useMemo(() => {
     const branchLabel =
       settings.branch === 'ALL'
         ? 'hololive production'
         : settings.branch === 'hololive'
           ? 'hololive'
           : 'HOLOSTARS';
-    const filterTag = settings.talentFilter
+    return settings.talentFilter
       ? `${branchLabel} · ${settings.talentFilter}`
       : settings.genFilter
         ? `${branchLabel} · ${settings.genFilter}`
         : branchLabel;
+  }, [settings.branch, settings.genFilter, settings.talentFilter]);
 
+  const shareTextWithoutUrl = useMemo(() => {
+    const rank = getRankTitle(accuracy, t.rankTitles);
+    if (isPartyResult && partyStandings.length > 0) {
+      return t.shareSummaryParty({
+        filterTag: activeFilterTag,
+        rank: myPartyStanding?.rank ?? 1,
+        totalPlayers: partyStandings.length,
+        score,
+        correct: correctCount,
+        total: records.length,
+        accuracy,
+        rankTitle: rank.title,
+      });
+    }
+    const fastestHit = records
+      .filter((r) => r.isCorrect)
+      .sort((a, b) => (a.responseMs ?? 999999) - (b.responseMs ?? 999999))[0];
+    return t.shareSummarySolo({
+      filterTag: activeFilterTag,
+      score,
+      correct: correctCount,
+      total: records.length,
+      accuracy,
+      rankTitle: rank.title,
+      fastestTitle: fastestHit?.question.answer.title,
+    });
+  }, [
+    accuracy,
+    activeFilterTag,
+    correctCount,
+    isPartyResult,
+    myPartyStanding?.rank,
+    partyStandings.length,
+    records,
+    score,
+    t,
+  ]);
+
+  const shareSummaryText = `${shareTextWithoutUrl}\n${shareBaseUrl}`;
+
+  const snsShareLinks = useMemo(
+    () => ({
+      line: `https://social-plugins.line.me/lineit/share?url=${encodeURIComponent(
+        shareBaseUrl
+      )}&text=${encodeURIComponent(shareTextWithoutUrl)}`,
+      facebook: `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(
+        shareBaseUrl
+      )}&quote=${encodeURIComponent(shareTextWithoutUrl)}`,
+      x: `https://twitter.com/intent/tweet?text=${encodeURIComponent(
+        shareTextWithoutUrl
+      )}&url=${encodeURIComponent(shareBaseUrl)}`,
+      threads: `https://www.threads.net/intent/post?text=${encodeURIComponent(shareSummaryText)}`,
+    }),
+    [shareBaseUrl, shareSummaryText, shareTextWithoutUrl]
+  );
+
+  const buildResultCardDataUrl = async (): Promise<string | null> => {
+    const cCount = records.filter((r) => r.isCorrect).length;
+    const acc = records.length ? Math.round((cCount / records.length) * 100) : 0;
+    const rank = getRankTitle(acc, t.rankTitles);
     const myRank = myPartyStanding?.rank ?? 1;
     const totalP = partyStandings.length;
     const cleanSelfName = cleanPlayerName(playerName) || (isHost ? 'Host' : 'Player');
 
-    const dataUrl = await renderResultCardDataUrl({
+    return renderResultCardDataUrl({
       lang: uiLang,
       rankTitle: rank.title,
       rankBadge: rank.badge,
       score,
       accuracy: acc,
       maxCombo,
-      branchLabel: filterTag,
+      branchLabel: activeFilterTag,
       playUrl:
         typeof window !== 'undefined'
           ? `${window.location.origin}${window.location.pathname}`
@@ -1967,13 +2162,326 @@ export default function App() {
         qrSub: t.cardQrSub,
       },
     });
+  };
+
+  const currentBoardFilters = useMemo(
+    () => filtersFromGameSettings(settings, records.length > 0 ? records.length : settings.questionCount),
+    [settings, records.length]
+  );
+
+  const lbAvailableGens = useMemo(() => {
+    if (!catalog) return [];
+    const seen = new Set<string>();
+    const list: string[] = [];
+    for (const talent of catalog.talents) {
+      if (lbFilters.branch !== 'ANY' && lbFilters.branch !== 'ALL' && talent.branch !== lbFilters.branch) continue;
+      if (talent.totalSongs === 0) continue;
+      if (!seen.has(talent.gen)) {
+        seen.add(talent.gen);
+        list.push(talent.gen);
+      }
+    }
+    return list;
+  }, [catalog, lbFilters.branch]);
+
+  const lbAvailableTalents = useMemo(() => {
+    if (!catalog) return [];
+    return catalog.talents.filter((talent) => {
+      if (talent.totalSongs === 0) return false;
+      if (lbFilters.branch !== 'ANY' && lbFilters.branch !== 'ALL' && talent.branch !== lbFilters.branch) return false;
+      if (lbFilters.genFilter !== 'ANY' && lbFilters.genFilter !== '' && talent.gen !== lbFilters.genFilter) return false;
+      return true;
+    });
+  }, [catalog, lbFilters.branch, lbFilters.genFilter]);
+
+  const lbPickerTalents = useMemo(() => {
+    const q = talentQuery.trim().toLowerCase();
+    if (!q) return lbAvailableTalents;
+    return lbAvailableTalents.filter(
+      (talent) =>
+        talent.name.toLowerCase().includes(q) ||
+        talent.gen.toLowerCase().includes(q) ||
+        talent.branch.toLowerCase().includes(q)
+    );
+  }, [lbAvailableTalents, talentQuery]);
+
+  const lbSelectedTalentObj: CoverTalent | undefined = useMemo(
+    () =>
+      lbFilters.talentFilter && lbFilters.talentFilter !== 'ANY'
+        ? catalog?.talents.find((item) => item.name === lbFilters.talentFilter)
+        : undefined,
+    [catalog, lbFilters.talentFilter]
+  );
+
+  const isViewingExactCurrentBoard = useMemo(
+    () =>
+      lbFilters.branch === currentBoardFilters.branch &&
+      lbFilters.songType === currentBoardFilters.songType &&
+      lbFilters.includeCollabs === currentBoardFilters.includeCollabs &&
+      lbFilters.talentFilter === currentBoardFilters.talentFilter &&
+      lbFilters.genFilter === currentBoardFilters.genFilter &&
+      lbFilters.questionCount === currentBoardFilters.questionCount &&
+      lbFilters.timeLimit === currentBoardFilters.timeLimit &&
+      lbFilters.yearRange === currentBoardFilters.yearRange &&
+      lbFilters.playOffset === currentBoardFilters.playOffset,
+    [lbFilters, currentBoardFilters]
+  );
+
+  const isViewingBroadBoard = useMemo(
+    () =>
+      lbFilters.branch === 'ANY' &&
+      lbFilters.songType === 'ANY' &&
+      lbFilters.includeCollabs === 'ANY' &&
+      lbFilters.talentFilter === 'ANY' &&
+      lbFilters.genFilter === 'ANY' &&
+      lbFilters.questionCount === 'ANY' &&
+      lbFilters.timeLimit === 'ANY' &&
+      lbFilters.yearRange === 'ANY' &&
+      lbFilters.playOffset === 'ANY',
+    [lbFilters]
+  );
+
+  const formatEntryRulesSummary = (e: {
+    branch: BranchKey;
+    songType: SongTypeFilter;
+    includeCollabs: boolean;
+    talentFilter: string;
+    genFilter: string;
+    questionCount: number;
+    timeLimit: number | null;
+    yearRange: string;
+    playOffset: PlayOffsetMode;
+  }) => {
+    const scope = e.talentFilter
+      ? `Oshi: ${e.talentFilter}`
+      : e.genFilter
+        ? e.genFilter
+        : e.branch === 'ALL'
+          ? 'hololive production'
+          : e.branch;
+    const typeText =
+      e.songType === 'original' ? t.typeOrig : e.songType === 'cover' ? t.typeCover : t.typeAll;
+    const timeText = e.timeLimit === null ? t.unlimited : `${e.timeLimit}${t.secondsUnit}`;
+    const offsetText =
+      e.playOffset === 'intro' ? t.offsetIntro : e.playOffset === 'verse' ? t.offsetVerse : t.offsetVocal;
+    const parts = [
+      scope,
+      typeText,
+      ...(e.includeCollabs ? [t.includeCollabsShort] : []),
+      `${e.questionCount}${t.questionsUnit || 'Q'}`,
+      timeText,
+      e.yearRange === '2017-2026' ? t.allYears : e.yearRange,
+      offsetText,
+    ];
+    return parts.join(' · ');
+  };
+
+  const loadLeaderboard = async (query: LeaderboardFilterQuery) => {
+    setLbLoading(true);
+    try {
+      const res = await fetchLeaderboard(query, 50);
+      setLbEntries(res.entries);
+      setLbTotal(res.total);
+      setLbSource(res.source);
+    } finally {
+      setLbLoading(false);
+    }
+  };
+
+  const openLeaderboardModal = (focusRegister: boolean) => {
+    setLbNameError(null);
+    const savedName = cleanPlayerName(playerName) || loadSavedPlayerName();
+    if (savedName && !lbNameInput.trim()) {
+      setLbNameInput(savedName);
+    }
+    // Always open snapped to the EXACT 9-setting panel combination of the current round!
+    const exactQuery = filtersFromGameSettings(
+      settings,
+      records.length > 0 ? records.length : settings.questionCount
+    );
+    setLbFilters(exactQuery);
+    setShowLeaderboardModal(true);
+    loadLeaderboard(exactQuery);
+    if (focusRegister) {
+      window.setTimeout(() => lbInputRef.current?.focus(), 80);
+    }
+  };
+
+  const updateLeaderboardFilters = (patch: Partial<LeaderboardFilterQuery>) => {
+    const next: LeaderboardFilterQuery = { ...lbFilters, ...patch };
+    // Keep gen / talent consistent if brand changed
+    if (patch.branch !== undefined && catalog) {
+      if (next.genFilter !== 'ANY' && next.genFilter !== '') {
+        const genOk = catalog.talents.some(
+          (tl) =>
+            tl.gen === next.genFilter &&
+            (next.branch === 'ANY' || next.branch === 'ALL' || tl.branch === next.branch)
+        );
+        if (!genOk) next.genFilter = 'ANY';
+      }
+      if (next.talentFilter !== 'ANY' && next.talentFilter !== '') {
+        const tlOk = catalog.talents.some(
+          (tl) =>
+            tl.name === next.talentFilter &&
+            (next.branch === 'ANY' || next.branch === 'ALL' || tl.branch === next.branch)
+        );
+        if (!tlOk) next.talentFilter = 'ANY';
+      }
+    }
+    if (patch.genFilter !== undefined && catalog && next.talentFilter !== 'ANY' && next.talentFilter !== '') {
+      const tlOk = catalog.talents.some(
+        (tl) =>
+          tl.name === next.talentFilter &&
+          (next.genFilter === 'ANY' || next.genFilter === '' || tl.gen === next.genFilter)
+      );
+      if (!tlOk) next.talentFilter = 'ANY';
+    }
+    setLbFilters(next);
+    loadLeaderboard(next);
+  };
+
+  const handleSubmitLeaderboard = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    if (lbSubmitting || submittedLbRun?.runId === currentRunId) return;
+    const clean = cleanPlayerName(lbNameInput);
+    if (!clean) {
+      setLbNameError(t.lbNameRequired);
+      lbInputRef.current?.focus();
+      return;
+    }
+    setLbNameError(null);
+    setPlayerName(clean);
+    savePlayerName(clean);
+    setLbSubmitting(true);
+    try {
+      const rank = getRankTitle(accuracy, t.rankTitles);
+      const fastestHit = records
+        .filter((r) => r.isCorrect)
+        .sort((a, b) => (a.responseMs ?? 999999) - (b.responseMs ?? 999999))[0];
+      const qCount = Math.max(1, records.length);
+      const res = await submitLeaderboardEntry({
+        runId: currentRunId,
+        playerName: clean,
+        score,
+        accuracy,
+        correctCount,
+        questionCount: qCount,
+        maxCombo,
+        rankBadge: rank.badge.replace(/\s*RANK/i, ''),
+        rankTitle: rank.title,
+        branch: settings.branch,
+        songType: settings.songType,
+        includeCollabs: settings.includeCollabs,
+        talentFilter: settings.talentFilter,
+        genFilter: settings.genFilter,
+        timeLimit: settings.timeLimit,
+        yearRange: settings.yearRange,
+        playOffset: settings.playOffset,
+        filterTag: activeFilterTag,
+        mode: isPartyResult ? 'party' : 'solo',
+        fastestSong: fastestHit?.question.answer.title || '',
+        fastestMs: fastestHit?.responseMs ?? null,
+      });
+      setSubmittedLbRun({ runId: res.runId, rank: res.rank, total: res.total });
+      setLbSource(res.source);
+      const exactQuery = filtersFromGameSettings(settings, qCount);
+      setLbFilters(exactQuery);
+      await loadLeaderboard(exactQuery);
+    } finally {
+      setLbSubmitting(false);
+    }
+  };
+
+  const handleOpenShareModal = async () => {
+    setCopiedShareText(false);
+    setIgShareToast(false);
+    setShareCardDataUrl(null);
+    setShowShareModal(true);
+    setIsGeneratingShareCard(true);
+    try {
+      const dataUrl = await buildResultCardDataUrl();
+      setShareCardDataUrl(dataUrl);
+    } finally {
+      setIsGeneratingShareCard(false);
+    }
+  };
+
+  const handleDownloadShareCard = async () => {
+    const dataUrl = shareCardDataUrl || (await buildResultCardDataUrl());
     if (!dataUrl) return;
+    if (!shareCardDataUrl) setShareCardDataUrl(dataUrl);
+    const myRank = myPartyStanding?.rank ?? 1;
     const a = document.createElement('a');
     a.href = dataUrl;
     a.download = isPartyResult
       ? `whos-cover-party-rank${myRank}-${score}.png`
       : `whos-cover-${score}.png`;
+    document.body.appendChild(a);
     a.click();
+    document.body.removeChild(a);
+  };
+
+  const handleCopyShareText = async () => {
+    try {
+      await navigator.clipboard.writeText(shareSummaryText);
+      setCopiedShareText(true);
+      window.setTimeout(() => setCopiedShareText(false), 2200);
+    } catch {
+      const textarea = document.createElement('textarea');
+      textarea.value = shareSummaryText;
+      document.body.appendChild(textarea);
+      textarea.select();
+      document.execCommand('copy');
+      document.body.removeChild(textarea);
+      setCopiedShareText(true);
+      window.setTimeout(() => setCopiedShareText(false), 2200);
+    }
+  };
+
+  const handleInstagramShare = async () => {
+    const imgUrl = shareCardDataUrl || (await buildResultCardDataUrl());
+    if (imgUrl && !shareCardDataUrl) setShareCardDataUrl(imgUrl);
+
+    // On mobile Safari / Android Chrome supporting Web Share Level 2 (files), attach the 1080x1350 PNG
+    // directly to the OS share sheet so the player can send it straight to Instagram Stories or Feed!
+    try {
+      if (typeof navigator !== 'undefined' && navigator.share && imgUrl && navigator.canShare) {
+        const res = await fetch(imgUrl);
+        const blob = await res.blob();
+        const myRank = myPartyStanding?.rank ?? 1;
+        const fileName = isPartyResult
+          ? `whos-cover-party-rank${myRank}-${score}.png`
+          : `whos-cover-${score}.png`;
+        const file = new File([blob], fileName, { type: 'image/png' });
+        if (navigator.canShare({ files: [file] })) {
+          await navigator.share({
+            files: [file],
+            title: "Who's COVER?｜hololive production song challenge",
+            text: shareSummaryText,
+          });
+          return;
+        }
+      }
+    } catch (err: any) {
+      if (err?.name === 'AbortError') return;
+    }
+
+    // Desktop / non-file-share fallback: save PNG + copy caption + open Instagram for Stories/Feed upload
+    if (imgUrl) {
+      const myRank = myPartyStanding?.rank ?? 1;
+      const a = document.createElement('a');
+      a.href = imgUrl;
+      a.download = isPartyResult
+        ? `whos-cover-party-rank${myRank}-${score}.png`
+        : `whos-cover-${score}.png`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+    }
+    await handleCopyShareText();
+    setIgShareToast(true);
+    window.setTimeout(() => setIgShareToast(false), 3800);
+    window.open('https://www.instagram.com/', '_blank', 'noopener,noreferrer');
   };
 
   const genKnobOptions = useMemo(
@@ -2028,7 +2536,7 @@ export default function App() {
                 : uiLang === 'ID'
                   ? 'Semua'
                   : 'All'
-            : y.id.replace('20', '').replace('-20', '–'),
+            : y.id.replace('20', '').replace('-20', '-'),
       })),
     [t.allYears, uiLang]
   );
@@ -2053,6 +2561,69 @@ export default function App() {
     [t.offsetIntro, t.offsetVerse, t.offsetVocal, uiLang]
   );
 
+  // Leaderboard 5-knob option banks (reuse identical Lobby rotary knobs + leading ANY stop)
+  const lbGenKnobOptions = useMemo(
+    () => [
+      { value: 'ANY', label: t.lbFilterAny, shortLabel: t.lbFilterAny },
+      {
+        value: '',
+        label: t.allGroups,
+        shortLabel: uiLang === 'ZH' ? '全部' : uiLang === 'JP' ? '全組' : uiLang === 'ID' ? 'Semua' : 'All',
+      },
+      ...lbAvailableGens.map((g) => ({
+        value: g,
+        label: g,
+        shortLabel: g.length > 9 ? `${g.slice(0, 8)}…` : g,
+      })),
+    ],
+    [lbAvailableGens, t.allGroups, t.lbFilterAny, uiLang]
+  );
+  const lbCountKnobOptions = useMemo(() => {
+    const extra =
+      typeof lbFilters.questionCount === 'number' &&
+      lbFilters.questionCount > 0 &&
+      !QUESTION_COUNTS.includes(lbFilters.questionCount)
+        ? [lbFilters.questionCount]
+        : [];
+    const counts = [...extra, ...QUESTION_COUNTS].sort((a, b) => a - b);
+    return [
+      { value: 'ANY', label: t.lbFilterAny, shortLabel: t.lbFilterAny },
+      ...counts.map((c) => ({
+        value: String(c),
+        label: `${c}${t.questionsUnit}`,
+        shortLabel: `${c}${t.questionsUnit}`,
+      })),
+    ];
+  }, [lbFilters.questionCount, t.lbFilterAny, t.questionsUnit]);
+  const lbTimeKnobOptions = useMemo(
+    () => [
+      { value: 'ANY', label: t.lbFilterAny, shortLabel: t.lbFilterAny },
+      ...TIME_LIMITS.map((v) => ({
+        value: v === null ? '0' : String(v),
+        label: v === null ? t.unlimited : `${v}${t.secondsUnit}`,
+        shortLabel:
+          v === null
+            ? uiLang === 'ZH'
+              ? '無限制'
+              : uiLang === 'JP'
+                ? '無制限'
+                : uiLang === 'ID'
+                  ? 'Bebas'
+                  : 'None'
+            : `${v}${t.secondsUnit}`,
+      })),
+    ],
+    [t.lbFilterAny, t.secondsUnit, t.unlimited, uiLang]
+  );
+  const lbYearKnobOptions = useMemo(
+    () => [{ value: 'ANY', label: t.lbFilterAny, shortLabel: t.lbFilterAny }, ...yearKnobOptions],
+    [t.lbFilterAny, yearKnobOptions]
+  );
+  const lbOffsetKnobOptions = useMemo(
+    () => [{ value: 'ANY', label: t.lbFilterAny, shortLabel: t.lbFilterAny }, ...offsetKnobOptions],
+    [offsetKnobOptions, t.lbFilterAny]
+  );
+
   // Active featured song & mechanical jukebox playback state for Upper Marquee & Anatomy Changer
   const activeHeroSong: CoverSong | null =
     screen === 'playing' && currentQuestion
@@ -2074,19 +2645,25 @@ export default function App() {
     return out;
   }, [catalog]);
 
-  // Visual playback state: keeps Lobby & Party Room waiting bay neon arch/EQ alive seamlessly,
-  // while immediately obeying user PAUSE and swapping pauses.
+  // Visual & transport playback state: reflect REAL audio state so mobile browsers never falsely show PAUSE
+  // (which previously forced users to tap PAUSE then PLAY to get sound when autoplay was blocked!).
   const isAmbientJukebox = screen === 'lobby' || screen === 'party_room';
+  const lobbyAudioActive = isPlaying || isBuffering;
   const visualPlaying = isAmbientJukebox
-    ? !userPausedLobby && Boolean(lobbyTrack) && !isSwapping
+    ? isPlaying && !userPausedLobby && Boolean(lobbyTrack) && !isSwapping
     : (isPlaying || isBuffering) && !isSwapping;
   // Changer-specific playback target: decoupled from isSwapping so rAF swap completion NEVER races
-  // with setTimeout(2050) and NEVER lifts/bounces the tonearm back up right after Stage 7 ENGAGE!
+  // with setTimeout and NEVER lifts/bounces the tonearm back up right after Stage 7 ENGAGE!
   const changerPlaying = isAmbientJukebox
-    ? !userPausedLobby && Boolean(lobbyTrack)
+    ? !userPausedLobby && Boolean(lobbyTrack) && (isPlaying || isBuffering || isSwapping)
     : isPlaying || isBuffering || isSwapping;
   const autoplayBlocked =
-    isAmbientJukebox && Boolean(lobbyTrack) && !isPlaying && !userPausedLobby && !isSwapping;
+    isAmbientJukebox &&
+    Boolean(lobbyTrack) &&
+    !isPlaying &&
+    !isBuffering &&
+    !userPausedLobby &&
+    !isSwapping;
 
   const activeVinylKey =
     screen === 'playing' && currentQuestion
@@ -2095,21 +2672,10 @@ export default function App() {
 
   const handleToggleLobbyPlay = () => {
     if (!activeHeroSong) return;
-    if (screen === 'lobby') {
-      if (visualPlaying && isPlaying) {
+    if (isAmbientJukebox) {
+      if (lobbyAudioActive) {
         setUserPausedLobby(true);
         engineRef.current?.pause();
-      } else if (visualPlaying && !isPlaying) {
-        // Visually spinning while browser blocked initial autoplay: first click unlocks real audio!
-        setUserPausedLobby(false);
-        engineRef.current?.playSmartClip(
-          activeHeroSong.id,
-          'vocal',
-          activeHeroSong.type === 'cover',
-          null,
-          null,
-          activeHeroSong.duration
-        );
       } else {
         setUserPausedLobby(false);
         engineRef.current?.playSmartClip(
@@ -2138,24 +2704,6 @@ export default function App() {
   };
 
   const handlePauseOrPlayButton = () => {
-    if (!activeHeroSong) return;
-    if (isAmbientJukebox) {
-      if (visualPlaying) {
-        setUserPausedLobby(true);
-        engineRef.current?.pause();
-      } else {
-        setUserPausedLobby(false);
-        engineRef.current?.playSmartClip(
-          activeHeroSong.id,
-          'vocal',
-          activeHeroSong.type === 'cover',
-          null,
-          null,
-          activeHeroSong.duration
-        );
-      }
-      return;
-    }
     handleToggleLobbyPlay();
   };
 
@@ -2173,7 +2721,7 @@ export default function App() {
   };
 
   return (
-    <div className="studio-stage flex flex-col items-center justify-center px-2.5 sm:px-4 py-2 sm:py-2 overflow-x-hidden">
+    <div className="studio-stage flex flex-col items-center justify-start lg:justify-center px-2.5 sm:px-4 py-2 sm:py-2 overflow-x-clip">
       {/* Caelora Digital (曜映數位) Intro Logo Splash — plays on page load, muted-fallback + CNC skip key */}
       {showIntro && (
         <div
@@ -2199,9 +2747,25 @@ export default function App() {
           <div className="fixed bottom-5 right-5 z-[101] hw-key-slot">
             <button
               type="button"
+              data-audio-self-handled="1"
               onClick={(e) => {
                 e.stopPropagation();
-                engineRef.current?.unlockFromGesture(lobbyTrack?.id);
+                introVideoRef.current?.pause();
+                const track = lobbyTrackRef.current;
+                if (track && screenRef.current === 'lobby') {
+                  introAudioStartedRef.current = true;
+                  setUserPausedLobby(false);
+                  engineRef.current?.playSmartClip(
+                    track.id,
+                    'vocal',
+                    track.type === 'cover',
+                    null,
+                    null,
+                    track.duration
+                  );
+                } else {
+                  engineRef.current?.unlockFromGesture(track?.id, undefined, track?.duration);
+                }
                 dismissIntro();
               }}
               className="hw-key px-3.5 py-1.5 rounded-[5px] text-xs font-black tracking-wide cursor-pointer"
@@ -2220,12 +2784,12 @@ export default function App() {
         <div id="yt-hidden-player" className="w-[200px] h-[200px]" />
       </div>
 
-      {/* ==================== DETACHED TOP-LEFT & TOP-RIGHT CORNER HEADER (Concept A!) ==================== */}
-      <header className="w-full max-w-[1180px] flex flex-wrap items-center justify-between gap-2 px-1 sm:px-2 mb-1.5 sm:mb-2 z-30">
-        {/* Top-Left: Official COVER-Fused Stacked "Who's / COVER?" Vector Lockup */}
+      {/* ==================== DETACHED TOP-LEFT & TOP-RIGHT CORNER HEADER (Centered on Mobile, Split on Desktop) ==================== */}
+      <header className="w-full max-w-[1180px] flex flex-col md:flex-row md:flex-wrap items-center justify-center md:justify-between gap-2 px-1 sm:px-2 mb-2 z-30">
+        {/* Mobile: Centered | Desktop (md+): Top-Left */}
         <button
           onClick={leaveToLobby}
-          className="flex items-center group cursor-pointer shrink-0 overflow-visible"
+          className="flex items-center justify-center group cursor-pointer shrink-0 overflow-visible"
           title="Who's COVER?｜hololive production song challenge"
           aria-label="Who's COVER?"
         >
@@ -2236,8 +2800,8 @@ export default function App() {
           />
         </button>
 
-        {/* Top-Right: Matching Concept 1 CNC Brushed-Aluminum Auxiliary Control Panel (4 screws + recessed LED lang window + chrome keys) */}
-        <div className="cnc-faceplate flex flex-wrap items-center justify-end gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-1.5 !rounded-[10px]">
+        {/* Mobile: Centered | Desktop (md+): Top-Right CNC Brushed-Aluminum Auxiliary Control Panel */}
+        <div className="cnc-faceplate flex flex-wrap items-center justify-center md:justify-end gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-1.5 !rounded-[10px]">
           <span aria-hidden="true" className="pointer-events-none absolute top-[4px] left-[4px] w-[4px] h-[4px] rounded-full bg-slate-700 border border-slate-900 shadow-[0_0.5px_0_rgba(255,255,255,0.65)]" />
           <span aria-hidden="true" className="pointer-events-none absolute top-[4px] right-[4px] w-[4px] h-[4px] rounded-full bg-slate-700 border border-slate-900 shadow-[0_0.5px_0_rgba(255,255,255,0.65)]" />
           <span aria-hidden="true" className="pointer-events-none absolute bottom-[4px] left-[4px] w-[4px] h-[4px] rounded-full bg-slate-700 border border-slate-900 shadow-[0_0.5px_0_rgba(255,255,255,0.65)]" />
@@ -2292,7 +2856,7 @@ export default function App() {
                   setTourStep(0);
                   setShowTour(true);
                 }}
-                className="hw-key px-2.5 sm:px-3.5 py-1 rounded-[5px] text-[11px] sm:text-[12.5px] font-black cursor-pointer"
+                className="hw-key px-2.5 sm:px-3.5 py-1 rounded-[5px] text-[11px] sm:text-[12.5px] font-black whitespace-nowrap cursor-pointer"
               >
                 {t.guide}
               </button>
@@ -2300,7 +2864,7 @@ export default function App() {
             <div className="hw-key-slot">
               <button
                 onClick={() => setShowAbout(true)}
-                className="hw-key px-2.5 sm:px-3.5 py-1 rounded-[5px] text-[11px] sm:text-[12.5px] font-black cursor-pointer"
+                className="hw-key px-2.5 sm:px-3.5 py-1 rounded-[5px] text-[11px] sm:text-[12.5px] font-black whitespace-nowrap cursor-pointer"
               >
                 {t.about}
               </button>
@@ -2381,28 +2945,28 @@ export default function App() {
               {/* 2. Physical Machined Chrome Controls (Lobby: PLAY/PAUSE + NEXT | Gameplay Guessing: Replay / Extend / Skip) */}
               {screen === 'playing' && currentQuestion && !isRevealed ? (
                 <div className="grid grid-cols-3 gap-1.5">
-                  <div className="hw-key-slot">
+                  <div className="hw-key-slot min-w-0">
                     <button
                       onClick={() =>
                         isPlaying ? engineRef.current?.pause() : playCurrentClip(clipStage, false)
                       }
-                      className={`w-full py-1.5 rounded-[5px] text-[11px] font-black inline-flex items-center justify-center gap-1 cursor-pointer ${
+                      className={`w-full px-1.5 py-1.5 rounded-[5px] text-[10.5px] sm:text-[11px] font-black inline-flex items-center justify-center gap-1 min-w-0 cursor-pointer ${
                         audioPlayBlocked && !isPlaying
                           ? 'brand-glass-key brand-glass-cyan-active animate-pulse'
                           : 'hw-key'
                       }`}
                     >
-                      {isPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-                      {isPlaying ? t.pauseTrack : t.replayClip}
+                      {isPlaying ? <Pause className="w-3.5 h-3.5 shrink-0" /> : <Play className="w-3.5 h-3.5 shrink-0" />}
+                      <span className="truncate">{isPlaying ? t.pauseTrack : t.replayClip}</span>
                     </button>
                   </div>
-                  <div className="hw-key-slot">
+                  <div className="hw-key-slot min-w-0">
                     <button
                       onClick={handleExtendClip}
                       disabled={clipStage >= CLIP_STAGES.length - 1}
-                      className="brand-glass-key brand-glass-indigo-active w-full py-1.5 rounded-[5px] text-[11px] font-black inline-flex items-center justify-center gap-1 cursor-pointer disabled:opacity-45"
+                      className="brand-glass-key brand-glass-indigo-active w-full px-1.5 py-1.5 rounded-[5px] text-[10.5px] sm:text-[11px] font-black inline-flex items-center justify-center gap-1 min-w-0 cursor-pointer disabled:opacity-45"
                     >
-                      <FastForward className="w-3.5 h-3.5" />
+                      <FastForward className="w-3.5 h-3.5 shrink-0" />
                       <span className="truncate">
                         {clipStage < CLIP_STAGES.length - 1
                           ? `+${CLIP_STAGES[clipStage + 1].sec}s`
@@ -2410,13 +2974,15 @@ export default function App() {
                       </span>
                     </button>
                   </div>
-                  <div className="hw-key-slot">
+                  <div className="hw-key-slot min-w-0">
                     <button
                       onClick={() => handleAnswer(null)}
-                      className="hw-key w-full py-1.5 rounded-[5px] text-[11px] font-black inline-flex items-center justify-center gap-1 cursor-pointer"
+                      className="hw-key w-full px-1.5 py-1.5 rounded-[5px] text-[10.5px] sm:text-[11px] font-black inline-flex items-center justify-center gap-1 min-w-0 cursor-pointer"
                     >
-                      <SkipForward className="w-3.5 h-3.5" />
-                      <span className="truncate">{t.exit === 'Exit' ? 'Skip' : '揭曉'}</span>
+                      <SkipForward className="w-3.5 h-3.5 shrink-0" />
+                      <span className="truncate">
+                        {uiLang === 'EN' ? 'Skip' : uiLang === 'JP' ? '正解' : uiLang === 'ID' ? 'Lewati' : '揭曉'}
+                      </span>
                     </button>
                   </div>
                 </div>
@@ -2424,16 +2990,28 @@ export default function App() {
                 <div className="grid grid-cols-2 gap-2">
                   <div className="hw-key-slot">
                     <button
+                      type="button"
+                      data-audio-self-handled="1"
                       onClick={handlePauseOrPlayButton}
                       disabled={!activeHeroSong}
-                      className="hw-key w-full py-1.5 sm:py-2 rounded-[5px] text-[12px] sm:text-[13px] font-black tracking-wider flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-45"
+                      className={`w-full py-1.5 sm:py-2 rounded-[5px] text-[12px] sm:text-[13px] font-black tracking-wider flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-45 ${
+                        autoplayBlocked
+                          ? 'brand-glass-key brand-glass-cyan-active'
+                          : 'hw-key'
+                      }`}
                     >
-                      {visualPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-                      {visualPlaying ? 'PAUSE' : 'PLAY'}
+                      {(isAmbientJukebox ? lobbyAudioActive && !isSwapping : isPlaying) ? (
+                        <Pause className="w-3.5 h-3.5" />
+                      ) : (
+                        <Play className="w-3.5 h-3.5" />
+                      )}
+                      {(isAmbientJukebox ? lobbyAudioActive && !isSwapping : isPlaying) ? 'PAUSE' : 'PLAY'}
                     </button>
                   </div>
                   <div className="hw-key-slot">
                     <button
+                      type="button"
+                      data-audio-self-handled="1"
                       onClick={() =>
                         screen === 'playing'
                           ? handleNextQuestion()
@@ -2518,7 +3096,7 @@ export default function App() {
                         </div>
                       </div>
                     )}
-                    <div className="hw-key-slot">
+                    <div className="hw-key-slot max-w-full">
                       <button
                         onClick={() => {
                           navigator.clipboard?.writeText(
@@ -2527,14 +3105,14 @@ export default function App() {
                           setCopiedLink(true);
                           setTimeout(() => setCopiedLink(false), 1800);
                         }}
-                        className="hw-key px-4 py-1 rounded-[5px] text-xs font-black inline-flex items-center gap-1.5 cursor-pointer"
+                        className="hw-key px-3.5 py-1 rounded-[5px] text-xs font-black inline-flex items-center justify-center gap-1.5 max-w-full cursor-pointer"
                       >
                         {copiedLink ? (
-                          <Check className="w-3.5 h-3.5 text-emerald-700" />
+                          <Check className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
                         ) : (
-                          <Copy className="w-3.5 h-3.5" />
+                          <Copy className="w-3.5 h-3.5 shrink-0" />
                         )}
-                        {copiedLink ? t.copied : t.copyLink}
+                        <span className="truncate">{copiedLink ? t.copied : t.copyLink}</span>
                       </button>
                     </div>
                   </div>
@@ -2547,74 +3125,99 @@ export default function App() {
                   <span aria-hidden="true" className="pointer-events-none absolute bottom-1.5 left-1.5 w-[5px] h-[5px] rounded-full bg-slate-700 border border-slate-900 shadow-[0_0.5px_0_rgba(255,255,255,0.65)]" />
                   <span aria-hidden="true" className="pointer-events-none absolute bottom-1.5 right-1.5 w-[5px] h-[5px] rounded-full bg-slate-700 border border-slate-900 shadow-[0_0.5px_0_rgba(255,255,255,0.65)]" />
 
-                  {/* ZONE 1: Recessed Dark-Glass 45 RPM Vinyl Rank Showcase (Differentiated Solo vs Party Placement!) */}
+                  {/* ZONE 1: Recessed Dark-Glass 45 RPM Vinyl Rank Showcase + Leaderboard Register & View Controls */}
                   <div className="px-3 pt-2.5 pb-2">
-                    <div className="rounded-[8px] bg-gradient-to-b from-[#0b1526] via-[#0f1d33] to-[#08101e] border border-slate-600/80 shadow-[inset_0_4px_12px_rgba(0,0,0,0.9),0_1px_0_rgba(255,255,255,0.6)] px-3.5 py-2.5 flex items-center gap-3.5">
-                      {/* Multi-Groove Machined 45 RPM Vinyl Rank Disc */}
-                      <div
-                        className={`relative w-[58px] h-[58px] rounded-full bg-[#080e18] border-2 shadow-[0_4px_12px_rgba(0,0,0,0.9),inset_0_0_0_2px_#1e293b] flex items-center justify-center shrink-0 vinyl-spinning ${
-                          isPartyResult && myPartyStanding?.rank === 1
-                            ? 'border-[#d6be86]'
-                            : 'border-[#8fa2ba]'
-                        }`}
-                      >
-                        <div className="absolute inset-[4px] rounded-full border border-slate-300/20" />
-                        <div className="absolute inset-[8px] rounded-full border border-slate-300/18" />
-                        <div className="absolute inset-[12px] rounded-full border border-slate-300/15" />
+                    <div className="rounded-[8px] bg-gradient-to-b from-[#0b1526] via-[#0f1d33] to-[#08101e] border border-slate-600/80 shadow-[inset_0_4px_12px_rgba(0,0,0,0.9),0_1px_0_rgba(255,255,255,0.6)] px-3 py-2.5 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2.5">
+                      <div className="flex items-center gap-3 min-w-0 flex-1">
+                        {/* Multi-Groove Machined 45 RPM Vinyl Rank Disc (Clean C / S / A / #1 Disc Only!) */}
                         <div
-                          className={`w-[28px] h-[28px] rounded-full border shadow-inner flex items-center justify-center ${
+                          className={`relative w-[54px] h-[54px] sm:w-[58px] sm:h-[58px] rounded-full bg-[#080e18] border-2 shadow-[0_4px_12px_rgba(0,0,0,0.9),inset_0_0_0_2px_#1e293b] flex items-center justify-center shrink-0 vinyl-spinning ${
                             isPartyResult && myPartyStanding?.rank === 1
-                              ? 'bg-gradient-to-br from-[#f2dfae] to-[#a98b4e] border-[#fff6dd]'
-                              : 'bg-gradient-to-br from-[#27c7ff] to-[#4f6bff] border-[#dce6f2]'
+                              ? 'border-[#d6be86]'
+                              : 'border-[#8fa2ba]'
                           }`}
                         >
-                          <span
-                            className={`font-black leading-none ${
-                              isPartyResult && myPartyStanding && myPartyStanding.rank >= 10
-                                ? 'text-[9.5px]'
-                                : 'text-[11px]'
-                            } ${
-                              isPartyResult && myPartyStanding?.rank === 1
-                                ? 'text-[#1c1406]'
-                                : 'text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.6)]'
-                            }`}
-                          >
-                            {isPartyResult && myPartyStanding
-                              ? `#${myPartyStanding.rank}`
-                              : getRankTitle(accuracy, t.rankTitles).badge.replace(/\s*RANK/i, '')}
-                          </span>
-                        </div>
-                      </div>
-
-                      <div className="min-w-0 flex-1 text-left">
-                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <div className="absolute inset-[4px] rounded-full border border-slate-300/20" />
+                          <div className="absolute inset-[8px] rounded-full border border-slate-300/18" />
+                          <div className="absolute inset-[12px] rounded-full border border-slate-300/15" />
                           <div
-                            className={`inline-flex items-center gap-1.5 px-2.5 py-[3px] rounded-[4px] border border-slate-900 shadow-[inset_0_1px_0_rgba(255,255,255,0.9)] text-[#0a1424] text-[10px] font-mono font-black tracking-wider uppercase ${
+                            className={`w-[28px] h-[28px] rounded-full border shadow-inner flex items-center justify-center ${
                               isPartyResult && myPartyStanding?.rank === 1
-                                ? 'bg-gradient-to-b from-[#f5e5ba] via-[#d2b578] to-[#9b7f48]'
-                                : 'bg-gradient-to-b from-[#dce4ee] via-[#b4c0cf] to-[#8a97a9]'
+                                ? 'bg-gradient-to-br from-[#f2dfae] to-[#a98b4e] border-[#fff6dd]'
+                                : 'bg-gradient-to-br from-[#27c7ff] to-[#4f6bff] border-[#dce6f2]'
                             }`}
                           >
-                            {isPartyResult && myPartyStanding?.rank === 1 ? (
-                              <Crown className="w-3 h-3 text-[#4a3510]" />
-                            ) : (
-                              <Trophy className="w-3 h-3 text-[#0369a1]" />
-                            )}
-                            {isPartyResult && myPartyStanding
-                              ? t.partyRankBanner(myPartyStanding.rank, partyStandings.length)
-                              : getRankTitle(accuracy, t.rankTitles).badge}
+                            <span
+                              className={`font-black leading-none ${
+                                isPartyResult && myPartyStanding && myPartyStanding.rank >= 10
+                                  ? 'text-[9.5px]'
+                                  : 'text-[11px]'
+                              } ${
+                                isPartyResult && myPartyStanding?.rank === 1
+                                  ? 'text-[#1c1406]'
+                                  : 'text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.6)]'
+                              }`}
+                            >
+                              {isPartyResult && myPartyStanding
+                                ? `#${myPartyStanding.rank}`
+                                : getRankTitle(accuracy, t.rankTitles).badge.replace(/\s*RANK/i, '')}
+                            </span>
                           </div>
+                        </div>
+
+                        <div className="min-w-0 flex-1 text-left">
                           {isPartyResult && myPartyStanding?.rank === 1 && (
-                            <span className="px-1.5 py-[2px] rounded-[4px] bg-[#2a2110] border border-[#d6be86]/70 text-[#f3dfa8] text-[9.5px] font-black">
+                            <span className="inline-flex items-center gap-1 px-1.5 py-[1px] mb-0.5 rounded-[4px] bg-[#2a2110] border border-[#d6be86]/70 text-[#f3dfa8] text-[9.5px] font-black">
+                              <Crown className="w-2.5 h-2.5" />
                               {t.partyChampionTag}
                             </span>
                           )}
+                          <h2 className="text-base sm:text-[17px] font-black text-[#f4f7fb] leading-tight truncate">
+                            {isPartyResult
+                              ? `${cleanPlayerName(playerName) || 'Player'} · ${getRankTitle(accuracy, t.rankTitles).title}`
+                              : getRankTitle(accuracy, t.rankTitles).title}
+                          </h2>
+                          <div className="text-[10.5px] font-mono font-bold text-sky-300/75 truncate mt-0.5">
+                            {activeFilterTag}
+                          </div>
                         </div>
-                        <h2 className="text-base sm:text-lg font-black text-[#f4f7fb] leading-snug mt-1 truncate">
-                          {isPartyResult
-                            ? `${cleanPlayerName(playerName) || 'Player'} · ${getRankTitle(accuracy, t.rankTitles).title}`
-                            : getRankTitle(accuracy, t.rankTitles).title}
-                        </h2>
+                      </div>
+
+                      {/* Right Side: Register Score & View Leaderboard Hardware Keys */}
+                      <div className="w-full sm:w-auto grid grid-cols-2 sm:flex items-center gap-1.5 shrink-0">
+                        <div className="hw-key-slot">
+                          <button
+                            type="button"
+                            onClick={() => openLeaderboardModal(submittedLbRun?.runId !== currentRunId)}
+                            className={`w-full sm:w-auto px-2.5 py-1.5 rounded-[5px] text-[11px] font-black inline-flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap ${
+                              submittedLbRun?.runId === currentRunId
+                                ? 'bg-emerald-400/20 text-emerald-200 border border-emerald-400/60'
+                                : 'brand-glass-key brand-glass-cyan-active'
+                            }`}
+                          >
+                            {submittedLbRun?.runId === currentRunId ? (
+                              <>
+                                <Check className="w-3.5 h-3.5 shrink-0" />
+                                <span>#{submittedLbRun.rank}</span>
+                              </>
+                            ) : (
+                              <>
+                                <Award className="w-3.5 h-3.5 shrink-0" />
+                                <span>{t.lbSubmitBtn}</span>
+                              </>
+                            )}
+                          </button>
+                        </div>
+                        <div className="hw-key-slot">
+                          <button
+                            type="button"
+                            onClick={() => openLeaderboardModal(false)}
+                            className="hw-key w-full sm:w-auto px-2.5 py-1.5 rounded-[5px] text-[11px] font-black inline-flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap"
+                          >
+                            <Trophy className="w-3.5 h-3.5 text-[#0369a1] shrink-0" />
+                            <span>{t.lbViewBtn}</span>
+                          </button>
+                        </div>
                       </div>
                     </div>
                   </div>
@@ -2653,36 +3256,39 @@ export default function App() {
 
                   <div className="cnc-groove" />
 
-                  {/* ZONE 3: Recessed Radiant Download Push-Bar + 2 Chamfered Chrome Hardware Keys */}
+                  {/* ZONE 3: Recessed Radiant SNS Share Push-Bar + 2 Chamfered Chrome Hardware Keys */}
                   <div className="px-3 py-2 space-y-2">
                     <div className="start-bezel-well w-full h-[42px]">
                       <button
-                        onClick={downloadResultCard}
-                        className="start-glass-bar w-full h-full rounded-[6px] text-xs sm:text-[13px] font-black tracking-wide inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                        type="button"
+                        onClick={handleOpenShareModal}
+                        className="start-glass-bar w-full h-full px-3 rounded-[6px] text-xs sm:text-[13px] font-black tracking-wide inline-flex items-center justify-center gap-1.5 min-w-0 cursor-pointer"
                       >
-                        <Download className="w-4 h-4 relative z-10" />
-                        <span className="relative z-10">
-                          {isPartyResult ? t.partyDownloadCard : t.downloadCard}
+                        <Share2 className="w-4 h-4 relative z-10 shrink-0" />
+                        <span className="relative z-10 truncate">
+                          {isPartyResult ? t.partyShareCard : t.shareCard}
                         </span>
                       </button>
                     </div>
                     <div className="grid grid-cols-2 gap-2">
-                      <div className="hw-key-slot">
+                      <div className="hw-key-slot min-w-0">
                         <button
                           onClick={playMode === 'party' ? startPartyGame : startSoloGame}
                           disabled={playMode === 'party' && !isHost}
-                          className="hw-key w-full py-1.5 rounded-[5px] text-xs font-black inline-flex items-center justify-center gap-1 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+                          className="hw-key w-full px-2 py-1.5 rounded-[5px] text-[11px] sm:text-xs font-black inline-flex items-center justify-center gap-1 min-w-0 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
                         >
-                          <RotateCcw className="w-3.5 h-3.5" />{' '}
-                          {playMode === 'party' && !isHost ? t.waitingHost : t.playAgain}
+                          <RotateCcw className="w-3.5 h-3.5 shrink-0" />
+                          <span className="truncate">
+                            {playMode === 'party' && !isHost ? t.waitingHost : t.playAgain}
+                          </span>
                         </button>
                       </div>
-                      <div className="hw-key-slot">
+                      <div className="hw-key-slot min-w-0">
                         <button
                           onClick={leaveToLobby}
-                          className="hw-key w-full py-1.5 rounded-[5px] text-xs font-black cursor-pointer"
+                          className="hw-key w-full px-2 py-1.5 rounded-[5px] text-[11px] sm:text-xs font-black inline-flex items-center justify-center min-w-0 cursor-pointer"
                         >
-                          {t.backLobby}
+                          <span className="truncate">{t.backLobby}</span>
                         </button>
                       </div>
                     </div>
@@ -2828,7 +3434,11 @@ export default function App() {
                         Oshi
                       </span>
                       <button
-                        onClick={() => setShowTalentPicker(true)}
+                        onClick={() => {
+                          setTalentPickerTarget('lobby');
+                          setTalentQuery('');
+                          setShowTalentPicker(true);
+                        }}
                         className="cnc-oshi-slot h-[29px] rounded-[5px] p-[2.5px] flex items-center gap-[3px] cursor-pointer min-w-0 hover:brightness-105 transition"
                       >
                         <span className="w-[23px] h-[23px] rounded-[3px] bg-gradient-to-b from-[#556173] to-[#7c8899] border border-slate-800/80 shadow-[inset_0_2px_4px_rgba(0,0,0,0.6),0_1px_0_rgba(255,255,255,0.5)] flex items-center justify-center shrink-0">
@@ -2918,11 +3528,17 @@ export default function App() {
                       {playMode === 'solo' ? (
                         <div className="start-bezel-well w-full h-[54px] sm:h-full">
                           <button
+                            type="button"
+                            data-audio-self-handled="1"
                             onClick={startSoloGame}
                             disabled={filteredSongs.length < 4}
-                            className="start-glass-bar w-full h-full rounded-[6px] font-black text-[20px] sm:text-[22px] tracking-[0.16em] flex items-center justify-center cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+                            className={`start-glass-bar w-full h-full rounded-[6px] font-black flex items-center justify-center px-3 text-center leading-tight cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
+                              filteredSongs.length < 4
+                                ? 'text-[11px] sm:text-[13px] tracking-normal'
+                                : 'text-[20px] sm:text-[22px] tracking-[0.16em]'
+                            }`}
                           >
-                            <span className="relative z-10">
+                            <span className="relative z-10 truncate max-w-full">
                               {filteredSongs.length < 4 ? t.notEnoughSongs : 'START'}
                             </span>
                           </button>
@@ -2970,7 +3586,7 @@ export default function App() {
                               <button
                                 onClick={handleCreateRoomClick}
                                 disabled={filteredSongs.length < 4}
-                                className="start-glass-bar h-full rounded-[6px] text-[10.5px] sm:text-[11px] font-black flex items-center justify-center gap-1 px-2.5 whitespace-nowrap cursor-pointer disabled:opacity-45"
+                                className="start-glass-bar h-full rounded-[6px] text-[10px] sm:text-[11px] font-black flex items-center justify-center gap-1 px-2 whitespace-nowrap cursor-pointer disabled:opacity-45"
                               >
                                 <QrCode className="w-3.5 h-3.5 relative z-10 shrink-0" />
                                 <span className="relative z-10">{t.createRoom}</span>
@@ -2991,7 +3607,7 @@ export default function App() {
                               <button
                                 onClick={handleJoinRoomClick}
                                 disabled={!joinCodeInput.trim()}
-                                className="hw-key h-full rounded-[5px] text-[10.5px] sm:text-[11px] font-black flex items-center justify-center gap-1 px-2.5 whitespace-nowrap cursor-pointer disabled:opacity-45"
+                                className="hw-key h-full rounded-[5px] text-[10px] sm:text-[11px] font-black flex items-center justify-center gap-1 px-2 whitespace-nowrap cursor-pointer disabled:opacity-45"
                               >
                                 <Users className="w-3.5 h-3.5 text-indigo-700 shrink-0" />
                                 <span>{t.joinRoom}</span>
@@ -3117,9 +3733,9 @@ export default function App() {
                         <div className="start-bezel-well w-full h-[40px]">
                           <button
                             onClick={handleNextQuestion}
-                            className="start-glass-bar w-full h-full rounded-[6px] text-xs sm:text-[13.5px] font-black tracking-wide flex items-center justify-center cursor-pointer"
+                            className="start-glass-bar w-full h-full px-3 rounded-[6px] text-xs sm:text-[13.5px] font-black tracking-wide flex items-center justify-center cursor-pointer"
                           >
-                            <span className="relative z-10">
+                            <span className="relative z-10 truncate max-w-full">
                               {currentIndex + 1 >= questions.length
                                 ? t.viewResults
                                 : t.nextQuestion(currentIndex + 2, questions.length)}
@@ -3231,18 +3847,20 @@ export default function App() {
                       <div className="hw-key-slot w-full">
                         <button
                           onClick={leaveToLobby}
-                          className="hw-key w-full py-2 rounded-[5px] font-black text-xs cursor-pointer"
+                          className="hw-key w-full px-3 py-2 rounded-[5px] font-black text-xs leading-tight flex items-center justify-center cursor-pointer"
                         >
-                          {t.roomFullBackBtn}
+                          <span className="truncate max-w-full">{t.roomFullBackBtn}</span>
                         </button>
                       </div>
                     ) : isHost ? (
                       <div className="start-bezel-well w-full h-[42px]">
                         <button
+                          type="button"
+                          data-audio-self-handled="1"
                           onClick={startPartyGame}
-                          className="start-glass-bar w-full h-full rounded-[6px] font-black text-sm cursor-pointer"
+                          className="start-glass-bar w-full h-full px-3 rounded-[6px] font-black text-xs sm:text-sm flex items-center justify-center cursor-pointer"
                         >
-                          <span className="relative z-10">{t.startPartySync}</span>
+                          <span className="relative z-10 truncate max-w-full">{t.startPartySync}</span>
                         </button>
                       </div>
                     ) : (
@@ -3255,6 +3873,7 @@ export default function App() {
                         <div className="start-bezel-well w-full h-[42px]">
                           <button
                             type="button"
+                            data-audio-self-handled="1"
                             onClick={() => {
                               setUserPausedLobby(false);
                               setAudioPlayBlocked(false);
@@ -3489,6 +4108,28 @@ export default function App() {
         </AudioReactiveArch>
       </main>
 
+      {/* Post-Intro Screen-Reader & Search-Engine Multilingual Summary (zh-Hant / zh-Hans / ja / en / id — ZERO visual paint!) */}
+      {!showIntro && (
+        <section className="sr-only" aria-label="Who's COVER? Multilingual Overview">
+          <h1>Who&apos;s COVER?｜hololive production song challenge</h1>
+          <p lang="zh-Hant">
+            曜映數位科技打造的復古機械點唱機風格 hololive 與 HOLOSTARS 原創曲及翻唱曲猜歌挑戰遊戲，支援人聲精華閃猜、單推專場、2–20 人 QR 掃碼派對與細分全球排行榜。
+          </p>
+          <p lang="zh-Hans">
+            免费免安装的 hololive 与 HOLOSTARS 原创曲及翻唱曲复古点唱机猜歌游戏，支持人声高潮定位、单推专场、2–20 人扫码派对与全球排行榜。
+          </p>
+          <p lang="ja">
+            ホロライブ＆ホロスターズのオリジナル曲・歌ってみた対応の無料レトロジュークボックス楽曲イントロクイズ。ボーカルサビ頭出し、推し限定モード、2〜20人QRパーティー対戦、細分化ランキング対応。
+          </p>
+          <p lang="en">
+            Free browser retro jukebox song quiz featuring hololive and HOLOSTARS original songs and covers with smart vocal-hook cues, Oshi mode, 2–20 player QR party rooms, and 9-dimension global rankings.
+          </p>
+          <p lang="id">
+            Game kuis tebak lagu hololive dan HOLOSTARS gratis bergaya jukebox retro dengan cuplikan vokal pintar, mode Oshi, ruang pesta QR 2–20 pemain, dan papan peringkat global.
+          </p>
+        </section>
+      )}
+
       {/* ==================== INTERACTIVE SPOTLIGHT GUIDED WALKTHROUGH ==================== */}
       {!showIntro && !partyEntryModal && showTour && screen === 'lobby' && (
         <SpotlightTour
@@ -3717,18 +4358,18 @@ export default function App() {
                   <button
                     type="button"
                     onClick={cancelPartyEntryModal}
-                    className="hw-key h-[38px] px-3.5 rounded-[5px] text-xs font-black cursor-pointer"
+                    className="hw-key h-[38px] px-3 rounded-[5px] text-xs font-black whitespace-nowrap cursor-pointer"
                   >
                     {t.partyEntryCancel}
                   </button>
                 </div>
-                <div className="start-bezel-well flex-1 h-[38px]">
+                <div className="start-bezel-well flex-1 min-w-0 h-[38px]">
                   <button
                     type="submit"
                     disabled={!canSubmit}
-                    className="start-glass-bar w-full h-full rounded-[6px] text-xs sm:text-[13px] font-black tracking-wide flex items-center justify-center cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+                    className="start-glass-bar w-full h-full px-2.5 rounded-[6px] text-xs sm:text-[13px] font-black tracking-wide flex items-center justify-center min-w-0 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
                   >
-                    <span className="relative z-10">
+                    <span className="relative z-10 truncate max-w-full">
                       {isJoinMode ? t.partyEntryConfirmJoin : t.partyEntryConfirmHost}
                     </span>
                   </button>
@@ -3740,120 +4381,760 @@ export default function App() {
       })()}
 
       {/* ==================== CNC BRUSHED-ALUMINUM OSHI TALENT INDEX DRAWER ==================== */}
-      {showTalentPicker && (
-        <div className="fixed inset-0 z-50 bg-[#040912]/80 flex items-center justify-center p-4">
-          <div className="cnc-faceplate w-full max-w-2xl !rounded-[12px] max-h-[84vh] flex flex-col overflow-hidden shadow-[0_24px_60px_rgba(0,0,0,0.9),0_0_0_2px_rgba(12,20,34,0.95)]">
+      {showTalentPicker && (() => {
+        const isLbPicker = talentPickerTarget === 'leaderboard';
+        const pickerTalents = isLbPicker ? lbPickerTalents : visibleTalents;
+        const activeTalentVal = isLbPicker ? lbFilters.talentFilter : settings.talentFilter;
+        const selectTalentValue = (val: string) => {
+          if (isLbPicker) {
+            updateLeaderboardFilters({ talentFilter: val });
+          } else {
+            setSettings((s) => ({ ...s, talentFilter: val }));
+          }
+          setShowTalentPicker(false);
+        };
+        return (
+          <div
+            className="fixed inset-0 z-[60] bg-[#040912]/80 flex items-center justify-center p-4"
+            onClick={() => setShowTalentPicker(false)}
+          >
+            <div
+              className="cnc-faceplate w-full max-w-2xl !rounded-[12px] max-h-[84vh] flex flex-col overflow-hidden shadow-[0_24px_60px_rgba(0,0,0,0.9),0_0_0_2px_rgba(12,20,34,0.95)]"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <span aria-hidden="true" className="pointer-events-none absolute top-[6px] left-[6px] w-[5px] h-[5px] rounded-full bg-slate-700 border border-slate-900 shadow-[0_0.5px_0_rgba(255,255,255,0.65)] z-20" />
+              <span aria-hidden="true" className="pointer-events-none absolute top-[6px] right-[6px] w-[5px] h-[5px] rounded-full bg-slate-700 border border-slate-900 shadow-[0_0.5px_0_rgba(255,255,255,0.65)] z-20" />
+              <span aria-hidden="true" className="pointer-events-none absolute bottom-[6px] left-[6px] w-[5px] h-[5px] rounded-full bg-slate-700 border border-slate-900 shadow-[0_0.5px_0_rgba(255,255,255,0.65)] z-20" />
+              <span aria-hidden="true" className="pointer-events-none absolute bottom-[6px] right-[6px] w-[5px] h-[5px] rounded-full bg-slate-700 border border-slate-900 shadow-[0_0.5px_0_rgba(255,255,255,0.65)] z-20" />
+
+              {/* Top Engraved CNC Header */}
+              <div className="px-4 py-2.5 flex items-center justify-between gap-3">
+                <div>
+                  <h3 className="font-black text-[#0f1b2d] text-sm leading-tight drop-shadow-[0_1px_0_rgba(255,255,255,0.55)]">
+                    {t.talentPickerTitle}
+                  </h3>
+                  <p className="text-[11px] text-[#28384e] font-bold">{t.talentPickerSub}</p>
+                </div>
+                <div className="hw-key-slot shrink-0">
+                  <button
+                    onClick={() => setShowTalentPicker(false)}
+                    aria-label="Close"
+                    className="hw-key p-1 rounded-[4px] cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+              <div className="cnc-groove" />
+
+              {/* Recessed Dark-Glass Search Channel */}
+              <div className="px-3.5 py-2.5">
+                <div className="relative">
+                  <Search className="w-4 h-4 text-[#7ee8ff] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={talentQuery}
+                    onChange={(e) => setTalentQuery(e.target.value)}
+                    placeholder={t.talentSearchPlaceholder}
+                    className="w-full pl-9 pr-3 py-2 rounded-[7px] bg-gradient-to-b from-[#0b1322] to-[#122036] border border-slate-700/90 shadow-[inset_0_2px_6px_rgba(0,0,0,0.9),0_1px_0_rgba(255,255,255,0.55)] text-sm font-bold text-[#f4f7fb] placeholder:text-slate-400 focus:outline-none focus:border-[#38e2ff]"
+                    autoFocus
+                  />
+                </div>
+              </div>
+              <div className="cnc-groove" />
+
+              {/* Recessed Dark Index-Card Tray holding Bone-Parchment Seeburg Talent Cards */}
+              <div className="p-3 min-h-0 flex-1 flex flex-col">
+                <div className="flex-1 overflow-y-auto jb-scroll rounded-[8px] bg-[#0c1422] border border-slate-700/90 shadow-[inset_0_4px_12px_rgba(0,0,0,0.92),0_1px_0_rgba(255,255,255,0.55)] p-2 grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {isLbPicker && (
+                    <button
+                      onClick={() => selectTalentValue('ANY')}
+                      className={`relative px-3 py-2.5 rounded-[5.5px] border text-left text-xs font-black flex items-center justify-between gap-2 cursor-pointer transition ${
+                        activeTalentVal === 'ANY'
+                          ? 'brand-glass-indigo-active'
+                          : 'ticket-paper-surface border-slate-400/80 hover:brightness-105'
+                      }`}
+                    >
+                      <span>{t.lbFilterAny} ({t.lbOshiLabel})</span>
+                      <span
+                        className={`w-[8px] h-[8px] rounded-full border border-slate-950 shrink-0 ${
+                          activeTalentVal === 'ANY'
+                            ? 'bg-white shadow-[0_0_8px_#ffffff]'
+                            : 'bg-slate-600/70'
+                        }`}
+                      />
+                    </button>
+                  )}
+                  <button
+                    onClick={() => selectTalentValue('')}
+                    className={`relative px-3 py-2.5 rounded-[5.5px] border text-left text-xs font-black flex items-center justify-between gap-2 cursor-pointer transition ${
+                      activeTalentVal === ''
+                        ? 'brand-glass-cyan-active'
+                        : 'ticket-paper-surface border-slate-400/80 hover:brightness-105'
+                    }`}
+                  >
+                    <span>{t.talentAllOption}</span>
+                    <span
+                      className={`w-[8px] h-[8px] rounded-full border border-slate-950 shrink-0 ${
+                        activeTalentVal === ''
+                          ? 'bg-white shadow-[0_0_8px_#ffffff]'
+                          : 'bg-slate-600/70'
+                      }`}
+                    />
+                  </button>
+                  {pickerTalents.map((item) => {
+                    const active = activeTalentVal === item.name;
+                    return (
+                      <button
+                        key={item.name}
+                        onClick={() => selectTalentValue(item.name)}
+                        className={`relative px-3 py-2 rounded-[5.5px] border text-left transition cursor-pointer overflow-hidden ${
+                          active
+                            ? 'brand-glass-cyan-active'
+                            : 'ticket-paper-surface border-slate-400/75 hover:brightness-105'
+                        }`}
+                      >
+                        {!active && (
+                          <span
+                            aria-hidden="true"
+                            className="pointer-events-none absolute top-0 inset-x-0 h-[2px] bg-gradient-to-r from-[#0284c7] via-[#4f6bff] to-[#0284c7] opacity-75"
+                          />
+                        )}
+                        <div className="font-black text-xs flex items-center justify-between gap-2">
+                          <span className="truncate">
+                            {item.emoji} {item.name}
+                          </span>
+                          <span
+                            className={`text-[10px] font-mono px-1.5 py-[1px] rounded-[3px] shrink-0 ${
+                              active
+                                ? 'bg-[#081c32]/25 text-[#061c32]'
+                                : 'bg-[#152236] text-[#7ee8ff]'
+                            }`}
+                          >
+                            {item.totalSongs} {t.songsUnit}
+                          </span>
+                        </div>
+                        <div
+                          className={`text-[10px] font-bold mt-0.5 truncate ${
+                            active ? 'text-[#072642]' : 'text-[#475569]'
+                          }`}
+                        >
+                          {item.branch} · {item.gen}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* ==================== CNC BRUSHED-ALUMINUM GLOBAL LEADERBOARD MODAL ==================== */}
+      {showLeaderboardModal && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-2.5 sm:p-4"
+          onClick={() => setShowLeaderboardModal(false)}
+        >
+          <div
+            className="cnc-faceplate w-full min-w-0 max-w-[660px] max-h-[92svh] !rounded-[12px] flex flex-col overflow-hidden shadow-[0_24px_60px_rgba(0,0,0,0.92),0_0_0_2px_rgba(12,20,34,0.95)]"
+            onClick={(e) => e.stopPropagation()}
+          >
             <span aria-hidden="true" className="pointer-events-none absolute top-[6px] left-[6px] w-[5px] h-[5px] rounded-full bg-slate-700 border border-slate-900 shadow-[0_0.5px_0_rgba(255,255,255,0.65)] z-20" />
             <span aria-hidden="true" className="pointer-events-none absolute top-[6px] right-[6px] w-[5px] h-[5px] rounded-full bg-slate-700 border border-slate-900 shadow-[0_0.5px_0_rgba(255,255,255,0.65)] z-20" />
             <span aria-hidden="true" className="pointer-events-none absolute bottom-[6px] left-[6px] w-[5px] h-[5px] rounded-full bg-slate-700 border border-slate-900 shadow-[0_0.5px_0_rgba(255,255,255,0.65)] z-20" />
             <span aria-hidden="true" className="pointer-events-none absolute bottom-[6px] right-[6px] w-[5px] h-[5px] rounded-full bg-slate-700 border border-slate-900 shadow-[0_0.5px_0_rgba(255,255,255,0.65)] z-20" />
 
-            {/* Top Engraved CNC Header */}
-            <div className="px-4 py-2.5 flex items-center justify-between gap-3">
-              <div>
-                <h3 className="font-black text-[#0f1b2d] text-sm leading-tight drop-shadow-[0_1px_0_rgba(255,255,255,0.55)]">
-                  {t.talentPickerTitle}
-                </h3>
-                <p className="text-[11px] text-[#28384e] font-bold">{t.talentPickerSub}</p>
+            {/* Modal Header */}
+            <div className="px-4 py-2 flex items-center justify-between gap-2 shrink-0">
+              <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-[5px] bg-[#0b1322] border border-slate-700/90 shadow-[inset_0_2px_6px_rgba(0,0,0,0.9),0_1px_0_rgba(255,255,255,0.55)]">
+                <Trophy className="w-3.5 h-3.5 text-[#f3dfa8]" />
+                <span className="font-mono text-[11px] font-black tracking-wider text-[#7ee8ff] uppercase">
+                  {t.lbModalTitle}
+                </span>
               </div>
-              <div className="hw-key-slot shrink-0">
-                <button
-                  onClick={() => setShowTalentPicker(false)}
-                  aria-label="Close"
-                  className="hw-key p-1 rounded-[4px] cursor-pointer"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
-            <div className="cnc-groove" />
-
-            {/* Recessed Dark-Glass Search Channel */}
-            <div className="px-3.5 py-2.5">
-              <div className="relative">
-                <Search className="w-4 h-4 text-[#7ee8ff] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <input
-                  type="text"
-                  value={talentQuery}
-                  onChange={(e) => setTalentQuery(e.target.value)}
-                  placeholder={t.talentSearchPlaceholder}
-                  className="w-full pl-9 pr-3 py-2 rounded-[7px] bg-gradient-to-b from-[#0b1322] to-[#122036] border border-slate-700/90 shadow-[inset_0_2px_6px_rgba(0,0,0,0.9),0_1px_0_rgba(255,255,255,0.55)] text-sm font-bold text-[#f4f7fb] placeholder:text-slate-400 focus:outline-none focus:border-[#38e2ff]"
-                  autoFocus
-                />
-              </div>
-            </div>
-            <div className="cnc-groove" />
-
-            {/* Recessed Dark Index-Card Tray holding Bone-Parchment Seeburg Talent Cards */}
-            <div className="p-3 min-h-0 flex-1 flex flex-col">
-              <div className="flex-1 overflow-y-auto jb-scroll rounded-[8px] bg-[#0c1422] border border-slate-700/90 shadow-[inset_0_4px_12px_rgba(0,0,0,0.92),0_1px_0_rgba(255,255,255,0.55)] p-2 grid grid-cols-1 sm:grid-cols-2 gap-2">
-                <button
-                  onClick={() => {
-                    setSettings((s) => ({ ...s, talentFilter: '' }));
-                    setShowTalentPicker(false);
-                  }}
-                  className={`relative px-3 py-2.5 rounded-[5.5px] border text-left text-xs font-black flex items-center justify-between gap-2 cursor-pointer transition ${
-                    !settings.talentFilter
-                      ? 'brand-glass-cyan-active'
-                      : 'ticket-paper-surface border-slate-400/80 hover:brightness-105'
-                  }`}
-                >
-                  <span>{t.talentAllOption}</span>
+              <div className="flex items-center gap-2">
+                <span className="hidden sm:inline-flex items-center gap-1.5 px-2 py-0.5 rounded-[4px] bg-[#0c1524] border border-slate-700/90 text-[9.5px] font-mono font-bold text-slate-200 uppercase">
                   <span
-                    className={`w-[8px] h-[8px] rounded-full border border-slate-950 shrink-0 ${
-                      !settings.talentFilter
-                        ? 'bg-white shadow-[0_0_8px_#ffffff]'
-                        : 'bg-slate-600/70'
+                    className={`w-[6px] h-[6px] rounded-full ${
+                      lbSource === 'cloud'
+                        ? 'bg-emerald-400 shadow-[0_0_6px_#34d399]'
+                        : 'bg-amber-400 shadow-[0_0_6px_#fbbf24]'
                     }`}
                   />
-                </button>
-                {visibleTalents.map((item) => {
-                  const active = settings.talentFilter === item.name;
-                  return (
-                    <button
-                      key={item.name}
-                      onClick={() => {
-                        setSettings((s) => ({ ...s, talentFilter: item.name }));
-                        setShowTalentPicker(false);
-                      }}
-                      className={`relative px-3 py-2 rounded-[5.5px] border text-left transition cursor-pointer overflow-hidden ${
-                        active
-                          ? 'brand-glass-cyan-active'
-                          : 'ticket-paper-surface border-slate-400/75 hover:brightness-105'
-                      }`}
-                    >
-                      {!active && (
-                        <span
-                          aria-hidden="true"
-                          className="pointer-events-none absolute top-0 inset-x-0 h-[2px] bg-gradient-to-r from-[#0284c7] via-[#4f6bff] to-[#0284c7] opacity-75"
-                        />
-                      )}
-                      <div className="font-black text-xs flex items-center justify-between gap-2">
-                        <span className="truncate">
-                          {item.emoji} {item.name}
-                        </span>
-                        <span
-                          className={`text-[10px] font-mono px-1.5 py-[1px] rounded-[3px] shrink-0 ${
-                            active
-                              ? 'bg-[#081c32]/25 text-[#061c32]'
-                              : 'bg-[#152236] text-[#7ee8ff]'
-                          }`}
-                        >
-                          {item.totalSongs} {t.songsUnit}
-                        </span>
-                      </div>
-                      <div
-                        className={`text-[10px] font-bold mt-0.5 truncate ${
-                          active ? 'text-[#072642]' : 'text-[#475569]'
-                        }`}
-                      >
-                        {item.branch} · {item.gen}
-                      </div>
-                    </button>
-                  );
-                })}
+                  {lbSource === 'cloud' ? t.lbLiveBadge : t.lbLocalBadge}
+                </span>
+                <div className="hw-key-slot">
+                  <button
+                    type="button"
+                    onClick={() => setShowLeaderboardModal(false)}
+                    className="hw-key w-7 h-7 rounded-[5px] flex items-center justify-center cursor-pointer"
+                    aria-label="Close leaderboard"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
               </div>
             </div>
+
+            <div className="cnc-groove shrink-0" />
+
+            {/* Scrollable Body Wrapper (scrolls as one on compact mobile, split-pinned on desktop sm+) */}
+            <div className="flex-1 min-h-0 min-w-0 flex flex-col overflow-y-auto sm:overflow-hidden jb-scroll">
+              {/* Quick Registration Bar (when coming from a finished round) */}
+              {screen === 'result' && records.length > 0 && (
+                <>
+                  <div className="px-3 sm:px-4 py-2 shrink-0">
+                    {submittedLbRun?.runId === currentRunId ? (
+                      <div className="rounded-[7px] bg-[#0c1b29] border border-emerald-400/55 px-3 py-1.5 flex items-center justify-between gap-2 text-xs font-black text-emerald-200">
+                        <span className="inline-flex items-center gap-1.5">
+                          <Check className="w-4 h-4 text-emerald-400 shrink-0" />
+                          {t.lbSubmittedBadge(submittedLbRun.rank, submittedLbRun.total)}
+                        </span>
+                        <span className="font-mono text-[#7ee8ff]">{score.toLocaleString()}</span>
+                      </div>
+                    ) : (
+                      <form onSubmit={handleSubmitLeaderboard} className="space-y-1">
+                        <div className="flex items-center gap-1.5">
+                          <input
+                            ref={lbInputRef}
+                            type="text"
+                            value={lbNameInput}
+                            onChange={(e) => {
+                              setLbNameInput(e.target.value.slice(0, 20));
+                              if (lbNameError) setLbNameError(null);
+                            }}
+                            maxLength={20}
+                            placeholder={t.lbNicknamePlaceholder}
+                            className="flex-1 min-w-0 px-3 py-1.5 rounded-[6px] bg-[#0b1322] border border-slate-700/90 shadow-[inset_0_2px_6px_rgba(0,0,0,0.9),0_1px_0_rgba(255,255,255,0.55)] text-xs font-bold text-white placeholder:text-slate-400 focus:outline-none focus:border-[#38e2ff]"
+                          />
+                          <div className="hw-key-slot shrink-0">
+                            <button
+                              type="submit"
+                              disabled={lbSubmitting}
+                              className="brand-glass-key brand-glass-cyan-active px-3.5 py-1.5 rounded-[5px] text-xs font-black inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                            >
+                              <Award className="w-3.5 h-3.5" />
+                              <span>{lbSubmitting ? t.lbSubmitting : t.lbSubmitAction}</span>
+                            </button>
+                          </div>
+                        </div>
+                        <div className="flex items-center justify-between text-[10px] font-bold px-0.5 gap-2 min-w-0">
+                          <span className="text-[#1a2940] truncate min-w-0 flex-1">
+                            {score.toLocaleString()} · {accuracy}% ·{' '}
+                            {formatEntryRulesSummary({
+                              branch: settings.branch,
+                              songType: settings.songType,
+                              includeCollabs: settings.includeCollabs,
+                              talentFilter: settings.talentFilter,
+                              genFilter: settings.genFilter,
+                              questionCount: Math.max(1, records.length),
+                              timeLimit: settings.timeLimit,
+                              yearRange: settings.yearRange,
+                              playOffset: settings.playOffset,
+                            })}
+                          </span>
+                          {lbNameError && <span className="text-rose-700 font-black shrink-0">{lbNameError}</span>}
+                        </div>
+                      </form>
+                    )}
+                  </div>
+                  <div className="cnc-groove shrink-0" />
+                </>
+              )}
+
+              {/* HARDWARE ZONE 1: Preset Switcher + 3 Backlit Translucent Acrylic Brand Keys */}
+              <div className="px-3 sm:px-4 py-1.5 space-y-1.5 shrink-0">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <div className="flex items-center gap-1.5">
+                    <div className="hw-key-slot">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setLbFilters(currentBoardFilters);
+                          loadLeaderboard(currentBoardFilters);
+                        }}
+                        className={`px-2.5 py-1 rounded-[5px] text-[10.5px] font-black cursor-pointer ${
+                          isViewingExactCurrentBoard
+                            ? 'brand-glass-key brand-glass-cyan-active'
+                            : 'hw-key'
+                        }`}
+                      >
+                        {t.lbExactPreset}
+                      </button>
+                    </div>
+                    <div className="hw-key-slot">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const broad = createBroadLeaderboardFilters();
+                          setLbFilters(broad);
+                          loadLeaderboard(broad);
+                        }}
+                        className={`px-2.5 py-1 rounded-[5px] text-[10.5px] font-black cursor-pointer ${
+                          isViewingBroadBoard
+                            ? 'brand-glass-key brand-glass-indigo-active'
+                            : 'hw-key'
+                        }`}
+                      >
+                        {t.lbAllPreset}
+                      </button>
+                    </div>
+                  </div>
+                  <span className="px-2 py-0.5 rounded-[4px] bg-[#0b1322] border border-slate-700/80 text-[10px] font-mono font-bold text-[#8eeaff] shrink-0">
+                    {t.lbTotalEntries(lbTotal)}
+                  </span>
+                </div>
+
+                {/* 3 Backlit Translucent Acrylic Brand Keys (Identical to Lobby!) */}
+                <div className="glass-key-tray w-full rounded-[7px] p-[3px] grid grid-cols-3 gap-[3px] sm:gap-[4px] h-[44px] sm:h-[46px]">
+                  {(
+                    [
+                      {
+                        key: 'ALL' as BranchKey,
+                        line1: 'hololive',
+                        line2: 'production',
+                        tone: 'cyan',
+                        icon: '/brand/icon-holopro.svg',
+                        alt: 'hololive production',
+                      },
+                      {
+                        key: 'hololive' as BranchKey,
+                        line1: 'hololive',
+                        line2: '',
+                        tone: 'cyan',
+                        icon: '/brand/icon-hololive.svg',
+                        alt: 'hololive',
+                      },
+                      {
+                        key: 'HOLOSTARS' as BranchKey,
+                        line1: 'HOLOSTARS',
+                        line2: '',
+                        tone: 'indigo',
+                        icon: '/brand/icon-holostars.svg',
+                        alt: 'HOLOSTARS',
+                      },
+                    ] as const
+                  ).map((b) => {
+                    const active = lbFilters.branch === b.key;
+                    const cls =
+                      b.tone === 'indigo'
+                        ? active
+                          ? 'brand-glass-indigo-active'
+                          : 'brand-glass-indigo-idle'
+                        : active
+                          ? 'brand-glass-cyan-active'
+                          : 'brand-glass-cyan-idle';
+                    return (
+                      <button
+                        key={b.key}
+                        type="button"
+                        onClick={() =>
+                          updateLeaderboardFilters({
+                            branch: lbFilters.branch === b.key ? 'ANY' : b.key,
+                          })
+                        }
+                        className={`brand-glass-key ${cls} px-1 sm:px-2 flex flex-col sm:flex-row items-center justify-center gap-[2px] sm:gap-1.5 leading-none cursor-pointer`}
+                      >
+                        <span className="relative z-10 w-[15px] h-[15px] sm:w-[20px] sm:h-[20px] rounded-[4px] bg-white/94 p-[1.5px] shadow-[0_1px_2.5px_rgba(6,20,42,0.42)] flex items-center justify-center shrink-0">
+                          <img
+                            src={b.icon}
+                            alt={b.alt}
+                            className="w-full h-full object-contain"
+                            draggable={false}
+                          />
+                        </span>
+                        <span className="relative z-10 flex flex-col items-center sm:items-start text-center sm:text-left min-w-0">
+                          <span className="text-[8.5px] sm:text-[10.5px] font-black tracking-tighter sm:tracking-tight leading-none whitespace-nowrap">
+                            {b.line1}
+                          </span>
+                          {b.line2 && (
+                            <span className="text-[6.8px] sm:text-[8px] font-extrabold opacity-90 leading-none mt-[1px] whitespace-nowrap">
+                              {b.line2}
+                            </span>
+                          )}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="cnc-groove shrink-0" />
+
+              {/* HARDWARE ZONE 2: Horizontal Grooved Slider + Integrated Collab Round LED Button + Dual-Chamber Oshi Selector */}
+              <div className="px-3 sm:px-4 py-1.5 grid grid-cols-12 gap-1.5 sm:gap-2 items-center shrink-0">
+                <div className="col-span-4 sm:col-span-5">
+                  <HorizontalSlotSlider
+                    leftLabel="Original"
+                    midLabel="All"
+                    rightLabel="Cover"
+                    value={lbFilters.songType}
+                    onChange={(val) =>
+                      updateLeaderboardFilters({
+                        songType: lbFilters.songType === val ? 'ANY' : val,
+                      })
+                    }
+                  />
+                </div>
+                <div className="col-span-3 flex items-center justify-center min-w-0">
+                  <IntegratedCollabButton
+                    label={t.includeCollabsShort}
+                    title={
+                      lbFilters.includeCollabs === '1'
+                        ? t.includeCollabs
+                        : lbFilters.includeCollabs === '0'
+                          ? t.lbSoloOnly
+                          : `${t.lbCollabLabel}: ${t.lbFilterAny}`
+                    }
+                    checked={lbFilters.includeCollabs === '1'}
+                    indeterminate={lbFilters.includeCollabs === 'ANY'}
+                    onToggle={() =>
+                      updateLeaderboardFilters({
+                        includeCollabs:
+                          lbFilters.includeCollabs === '0'
+                            ? '1'
+                            : lbFilters.includeCollabs === '1'
+                              ? 'ANY'
+                              : '0',
+                      })
+                    }
+                  />
+                </div>
+                <div className="col-span-5 sm:col-span-4 flex flex-col gap-1 min-w-0">
+                  <span className="text-[10px] sm:text-[10.5px] font-bold text-[#141f30] leading-none drop-shadow-[0_1px_0_rgba(255,255,255,0.45)]">
+                    Oshi
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTalentPickerTarget('leaderboard');
+                      setTalentQuery('');
+                      setShowTalentPicker(true);
+                    }}
+                    className="cnc-oshi-slot h-[29px] rounded-[5px] p-[2.5px] flex items-center gap-[3px] cursor-pointer min-w-0 hover:brightness-105 transition"
+                  >
+                    <span className="w-[23px] h-[23px] rounded-[3px] bg-gradient-to-b from-[#556173] to-[#7c8899] border border-slate-800/80 shadow-[inset_0_2px_4px_rgba(0,0,0,0.6),0_1px_0_rgba(255,255,255,0.5)] flex items-center justify-center shrink-0">
+                      {lbSelectedTalentObj ? (
+                        <span className="text-[12px] leading-none">{lbSelectedTalentObj.emoji}</span>
+                      ) : (
+                        <svg
+                          viewBox="0 0 20 20"
+                          className={`w-3.5 h-3.5 fill-current drop-shadow-[0_1px_0_rgba(255,255,255,0.28)] ${
+                            lbFilters.talentFilter === 'ANY' ? 'text-[#39485c]' : 'text-[#1b2636]'
+                          }`}
+                        >
+                          <circle cx="10" cy="6.5" r="3.3" />
+                          <path d="M3.8 16.8c0-3.3 2.8-5.4 6.2-5.4s6.2 2.1 6.2 5.4H3.8z" />
+                        </svg>
+                      )}
+                    </span>
+                    <span className="flex-1 h-[23px] rounded-[3px] bg-gradient-to-b from-[#8b97a7] to-[#a7b3c2] border border-slate-700/55 shadow-[inset_0_1.5px_3px_rgba(0,0,0,0.32)] flex items-center justify-between px-1.5 min-w-0">
+                      <span
+                        className={`text-left text-[10px] sm:text-[10.5px] font-bold truncate ${
+                          lbFilters.talentFilter === 'ANY' ? 'text-[#3a4a5e]' : 'text-[#152234]'
+                        }`}
+                      >
+                        {lbSelectedTalentObj
+                          ? lbSelectedTalentObj.name
+                          : lbFilters.talentFilter === 'ANY'
+                            ? t.lbFilterAny
+                            : t.oshiAllShort}
+                      </span>
+                      <ChevronDown className="w-3 h-3 text-[#1a2638] shrink-0 ml-0.5" />
+                    </span>
+                  </button>
+                </div>
+              </div>
+
+              <div className="cnc-groove shrink-0" />
+
+              {/* HARDWARE ZONE 3: 5 Identical World-Lit Dark-Gunmetal 3D Knurled Chrome Rotary Knobs */}
+              <div className="px-2 sm:px-3.5 py-1.5 grid grid-cols-5 gap-1 items-center shrink-0">
+                <PrecisionRotaryKnob
+                  label={t.groupLabel}
+                  options={lbGenKnobOptions}
+                  value={lbFilters.genFilter}
+                  dimWhenValue="ANY"
+                  startAngle={-105}
+                  onChange={(val) => updateLeaderboardFilters({ genFilter: val })}
+                />
+                <PrecisionRotaryKnob
+                  label={t.countLabel}
+                  options={lbCountKnobOptions}
+                  value={String(lbFilters.questionCount)}
+                  dimWhenValue="ANY"
+                  startAngle={-65}
+                  onChange={(val) =>
+                    updateLeaderboardFilters({
+                      questionCount: val === 'ANY' ? 'ANY' : Number(val),
+                    })
+                  }
+                />
+                <PrecisionRotaryKnob
+                  label={t.timeLabel}
+                  options={lbTimeKnobOptions}
+                  value={lbFilters.timeLimit}
+                  dimWhenValue="ANY"
+                  startAngle={-55}
+                  onChange={(val) =>
+                    updateLeaderboardFilters({
+                      timeLimit: val as 'ANY' | '0' | '15' | '30',
+                    })
+                  }
+                />
+                <PrecisionRotaryKnob
+                  label={t.yearLabel}
+                  options={lbYearKnobOptions}
+                  value={lbFilters.yearRange}
+                  dimWhenValue="ANY"
+                  startAngle={-25}
+                  onChange={(val) => updateLeaderboardFilters({ yearRange: val })}
+                />
+                <PrecisionRotaryKnob
+                  label={uiLang === 'ZH' ? '人聲定位' : t.offsetLabel}
+                  options={lbOffsetKnobOptions}
+                  value={lbFilters.playOffset}
+                  dimWhenValue="ANY"
+                  startAngle={25}
+                  onChange={(val) =>
+                    updateLeaderboardFilters({
+                      playOffset: val as PlayOffsetMode | 'ANY',
+                    })
+                  }
+                />
+              </div>
+
+              <div className="cnc-groove shrink-0" />
+
+              {/* Scrollable Top 50 Dark-Glass Standings */}
+              <div className="flex-1 min-h-[190px] sm:min-h-[210px] overflow-y-auto jb-scroll mx-3 sm:mx-4 my-2.5 sm:my-3 rounded-[8px] bg-[#0c1422] border border-slate-700/90 shadow-[inset_0_4px_12px_rgba(0,0,0,0.92),0_1px_0_rgba(255,255,255,0.55)] p-2 space-y-1.5">
+              {lbLoading ? (
+                <div className="py-12 flex flex-col items-center justify-center gap-2 text-sky-200">
+                  <Disc3 className="w-7 h-7 animate-spin text-[#4ce4ff]" />
+                  <span className="text-xs font-bold">{t.lbLoading}</span>
+                </div>
+              ) : lbEntries.length === 0 ? (
+                <div className="py-12 text-center text-xs font-bold text-slate-300/80 px-4">
+                  {t.lbEmpty}
+                </div>
+              ) : (
+                lbEntries.map((entry) => {
+                  const isMine = submittedLbRun?.runId === entry.runId;
+                  const medalCls =
+                    entry.rank === 1
+                      ? 'bg-gradient-to-b from-[#f5e5ba] to-[#b5944d] text-[#1c1406] border-[#fff6dd]'
+                      : entry.rank === 2
+                        ? 'bg-gradient-to-b from-[#e2e8f0] to-[#94a3b8] text-[#0f172a] border-white/80'
+                        : entry.rank === 3
+                          ? 'bg-gradient-to-b from-[#e5b38c] to-[#a1653c] text-[#241005] border-[#fde2cc]'
+                          : 'bg-[#172337] text-slate-200 border-slate-600/70';
+                  return (
+                    <div
+                      key={`${entry.runId}-${entry.rank}`}
+                      className={`px-2.5 py-2 rounded-[6px] border flex items-center justify-between gap-2.5 ${
+                        isMine
+                          ? 'bg-[#122b44] border-[#4ce4ff]/85 shadow-[0_0_12px_rgba(56,226,255,0.28)]'
+                          : 'bg-[#101a2c] border-slate-700/65'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                        <span
+                          className={`w-7 h-7 rounded-full border font-mono text-[11px] font-black flex items-center justify-center shrink-0 ${medalCls}`}
+                        >
+                          {entry.rank}
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-xs font-black text-white truncate">
+                              {entry.playerName}
+                            </span>
+                            <span className="px-1.5 py-[1px] rounded bg-[#1d2e47] border border-sky-400/35 text-[9.5px] font-mono font-black text-[#7ee8ff] shrink-0">
+                              {entry.rankBadge}
+                            </span>
+                            {isMine && (
+                              <span className="px-1.5 py-[1px] rounded bg-emerald-500/20 border border-emerald-400/60 text-[9px] font-black text-emerald-200 shrink-0">
+                                {t.partyYouTag}
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-[10px] font-bold text-slate-400 truncate mt-0.5">
+                            {formatEntryRulesSummary(entry)}
+                          </div>
+                        </div>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <div className="font-mono text-sm font-black text-white tabular-nums leading-none">
+                          {entry.score.toLocaleString()}
+                        </div>
+                        <div className="font-mono text-[10px] font-bold text-[#5eeeff] tabular-nums mt-0.5">
+                          {entry.accuracy}% · ×{entry.maxCombo}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ==================== MINIMAL SCORE CARD LIGHTBOX & SNS SHARE MODAL ==================== */}
+      {showShareModal && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4"
+          onClick={() => setShowShareModal(false)}
+        >
+          <div
+            className="w-full max-w-[368px] sm:max-w-[412px] flex flex-col gap-2.5"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Top-Right Compact Icon Controls: Download / Copy | Close */}
+            <div className="flex items-center justify-end gap-1.5">
+              <div className="hw-key-slot">
+                <button
+                  type="button"
+                  onClick={handleDownloadShareCard}
+                  disabled={isGeneratingShareCard}
+                  title={t.shareSaveCard}
+                  aria-label={t.shareSaveCard}
+                  className="hw-key w-9 h-9 rounded-[6px] flex items-center justify-center cursor-pointer disabled:opacity-45"
+                >
+                  <Download className="w-[17px] h-[17px]" />
+                </button>
+              </div>
+              <div className="hw-key-slot">
+                <button
+                  type="button"
+                  onClick={handleCopyShareText}
+                  title={copiedShareText ? t.shareCopiedText : t.shareCopyText}
+                  aria-label={copiedShareText ? t.shareCopiedText : t.shareCopyText}
+                  className={`w-9 h-9 rounded-[6px] flex items-center justify-center cursor-pointer ${
+                    copiedShareText ? 'brand-glass-key brand-glass-cyan-active' : 'hw-key'
+                  }`}
+                >
+                  {copiedShareText ? (
+                    <Check className="w-[17px] h-[17px] text-[#052e16]" />
+                  ) : (
+                    <Copy className="w-[17px] h-[17px]" />
+                  )}
+                </button>
+              </div>
+              <span aria-hidden="true" className="w-[1px] h-5 bg-slate-500/45 mx-0.5" />
+              <div className="hw-key-slot">
+                <button
+                  type="button"
+                  onClick={() => setShowShareModal(false)}
+                  title="Close"
+                  aria-label="Close"
+                  className="hw-key w-9 h-9 rounded-[6px] flex items-center justify-center cursor-pointer"
+                >
+                  <X className="w-[17px] h-[17px]" />
+                </button>
+              </div>
+            </div>
+
+            {/* Hero Score Card PNG (Full unobstructed preview) */}
+            <div className="rounded-[12px] overflow-hidden bg-[#060c18] border border-slate-500/45 shadow-[0_24px_60px_rgba(0,0,0,0.92),0_0_24px_rgba(39,199,255,0.14)] flex items-center justify-center min-h-[320px]">
+              {isGeneratingShareCard || !shareCardDataUrl ? (
+                <div className="py-24 flex items-center justify-center">
+                  <Disc3 className="w-9 h-9 animate-spin text-[#4ce4ff]" />
+                </div>
+              ) : (
+                <img
+                  src={shareCardDataUrl}
+                  alt="Who's COVER? Score Card"
+                  className="w-full max-h-[68svh] sm:max-h-[72vh] object-contain block"
+                />
+              )}
+            </div>
+
+            {/* Bottom Row: 5 Official Simple-Icons SNS Share Buttons (Instagram / LINE / Facebook / X / Threads) */}
+            <div className="grid grid-cols-5 gap-2">
+              <button
+                type="button"
+                onClick={handleInstagramShare}
+                disabled={isGeneratingShareCard}
+                title="Instagram (Stories / Feed)"
+                aria-label="Instagram"
+                className="h-[44px] rounded-[9px] bg-gradient-to-tr from-[#f58529] via-[#dd2a7b] to-[#8134af] hover:brightness-105 text-white border border-white/25 shadow-[0_4px_12px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.42)] active:translate-y-[1px] transition flex items-center justify-center cursor-pointer disabled:opacity-45"
+              >
+                <svg viewBox="0 0 24 24" className="w-[20px] h-[20px]" aria-hidden="true">
+                  <path
+                    fill="currentColor"
+                    d="M7.03.084c-1.277.06-2.149.264-2.91.563a5.9 5.9 0 0 0-2.124 1.388a5.9 5.9 0 0 0-1.38 2.127C.321 4.926.12 5.8.064 7.076s-.069 1.688-.063 4.947s.021 3.667.083 4.947c.061 1.277.264 2.149.563 2.911c.308.789.72 1.457 1.388 2.123a5.9 5.9 0 0 0 2.129 1.38c.763.295 1.636.496 2.913.552c1.278.056 1.689.069 4.947.063s3.668-.021 4.947-.082c1.28-.06 2.147-.265 2.91-.563a5.9 5.9 0 0 0 2.123-1.388a5.9 5.9 0 0 0 1.38-2.129c.295-.763.496-1.636.551-2.912c.056-1.28.07-1.69.063-4.948c-.006-3.258-.02-3.667-.081-4.947c-.06-1.28-.264-2.148-.564-2.911a5.9 5.9 0 0 0-1.387-2.123a5.9 5.9 0 0 0-2.128-1.38c-.764-.294-1.636-.496-2.914-.55C15.647.009 15.236-.006 11.977 0S8.31.021 7.03.084m.14 21.693c-1.17-.05-1.805-.245-2.228-.408a3.7 3.7 0 0 1-1.382-.895a3.7 3.7 0 0 1-.9-1.378c-.165-.423-.363-1.058-.417-2.228c-.06-1.264-.072-1.644-.08-4.848c-.006-3.204.006-3.583.061-4.848c.05-1.169.246-1.805.408-2.228c.216-.561.477-.96.895-1.382a3.7 3.7 0 0 1 1.379-.9c.423-.165 1.057-.361 2.227-.417c1.265-.06 1.644-.072 4.848-.08c3.203-.006 3.583.006 4.85.062c1.168.05 1.804.244 2.227.408c.56.216.96.475 1.382.895s.681.817.9 1.378c.165.422.362 1.056.417 2.227c.06 1.265.074 1.645.08 4.848c.005 3.203-.006 3.583-.061 4.848c-.051 1.17-.245 1.805-.408 2.23c-.216.56-.477.96-.896 1.38a3.7 3.7 0 0 1-1.378.9c-.422.165-1.058.362-2.226.418c-1.266.06-1.645.072-4.85.079s-3.582-.006-4.848-.06m9.783-16.192a1.44 1.44 0 1 0 1.437-1.442a1.44 1.44 0 0 0-1.437 1.442M5.839 12.012a6.161 6.161 0 1 0 12.323-.024a6.162 6.162 0 0 0-12.323.024M8 12.008A4 4 0 1 1 12.008 16A4 4 0 0 1 8 12.008"
+                  />
+                </svg>
+              </button>
+              <a
+                href={snsShareLinks.line}
+                target="_blank"
+                rel="noopener noreferrer"
+                title="LINE"
+                aria-label="LINE"
+                className="h-[44px] rounded-[9px] bg-[#06C755] hover:brightness-105 text-white border border-[#036e2f] shadow-[0_4px_12px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.45)] active:translate-y-[1px] transition flex items-center justify-center"
+              >
+                <svg viewBox="0 0 24 24" className="w-[21px] h-[21px]" aria-hidden="true">
+                  <path
+                    fill="currentColor"
+                    d="M19.365 9.863a.631.631 0 0 1 0 1.261H17.61v1.125h1.755a.63.63 0 1 1 0 1.259h-2.386a.63.63 0 0 1-.627-.629V8.108c0-.345.282-.63.63-.63h2.386a.63.63 0 0 1-.003 1.26H17.61v1.125zm-3.855 3.016a.63.63 0 0 1-.631.627a.62.62 0 0 1-.51-.25l-2.443-3.317v2.94a.63.63 0 0 1-1.257 0V8.108a.627.627 0 0 1 .624-.628c.195 0 .375.104.495.254l2.462 3.33V8.108c0-.345.282-.63.63-.63c.345 0 .63.285.63.63zm-5.741 0a.63.63 0 0 1-.631.629a.63.63 0 0 1-.627-.629V8.108c0-.345.282-.63.63-.63c.346 0 .628.285.628.63zm-2.466.629H4.917a.634.634 0 0 1-.63-.629V8.108c0-.345.285-.63.63-.63c.348 0 .63.285.63.63v4.141h1.756a.63.63 0 0 1 0 1.259M24 10.314C24 4.943 18.615.572 12 .572S0 4.943 0 10.314c0 4.811 4.27 8.842 10.035 9.608c.391.082.923.258 1.058.59c.12.301.079.766.038 1.08l-.164 1.02c-.045.301-.24 1.186 1.049.645c1.291-.539 6.916-4.078 9.436-6.975C23.176 14.393 24 12.458 24 10.314"
+                  />
+                </svg>
+              </a>
+              <a
+                href={snsShareLinks.facebook}
+                target="_blank"
+                rel="noopener noreferrer"
+                title="Facebook"
+                aria-label="Facebook"
+                className="h-[44px] rounded-[9px] bg-[#1877F2] hover:brightness-105 text-white border border-[#0e4ca1] shadow-[0_4px_12px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.45)] active:translate-y-[1px] transition flex items-center justify-center"
+              >
+                <svg viewBox="0 0 24 24" className="w-[20px] h-[20px]" aria-hidden="true">
+                  <path
+                    fill="currentColor"
+                    d="M9.101 23.691v-7.98H6.627v-3.667h2.474v-1.58c0-4.085 1.848-5.978 5.858-5.978c.401 0 .955.042 1.468.103a9 9 0 0 1 1.141.195v3.325a9 9 0 0 0-.653-.036a27 27 0 0 0-.733-.009c-.707 0-1.259.096-1.675.309a1.7 1.7 0 0 0-.679.622c-.258.42-.374.995-.374 1.752v1.297h3.919l-.386 2.103l-.287 1.564h-3.246v8.245C19.396 23.238 24 18.179 24 12.044c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.628 3.874 10.35 9.101 11.647"
+                  />
+                </svg>
+              </a>
+              <a
+                href={snsShareLinks.x}
+                target="_blank"
+                rel="noopener noreferrer"
+                title="X"
+                aria-label="X"
+                className="h-[44px] rounded-[9px] bg-[#0b1018] hover:bg-[#151e2d] text-white border border-slate-500/65 shadow-[0_4px_12px_rgba(0,0,0,0.55),inset_0_1px_0_rgba(255,255,255,0.24)] active:translate-y-[1px] transition flex items-center justify-center"
+              >
+                <svg viewBox="0 0 24 24" className="w-[18px] h-[18px]" aria-hidden="true">
+                  <path
+                    fill="currentColor"
+                    d="M14.234 10.162L22.977 0h-2.072l-7.591 8.824L7.251 0H.258l9.168 13.343L.258 24H2.33l8.016-9.318L16.749 24h6.993zm-2.837 3.299l-.929-1.329L3.076 1.56h3.182l5.965 8.532l.929 1.329l7.754 11.09h-3.182z"
+                  />
+                </svg>
+              </a>
+              <a
+                href={snsShareLinks.threads}
+                target="_blank"
+                rel="noopener noreferrer"
+                title="Threads"
+                aria-label="Threads"
+                className="h-[44px] rounded-[9px] bg-[#141922] hover:bg-[#1f2634] text-white border border-slate-500/65 shadow-[0_4px_12px_rgba(0,0,0,0.55),inset_0_1px_0_rgba(255,255,255,0.24)] active:translate-y-[1px] transition flex items-center justify-center"
+              >
+                <svg viewBox="0 0 24 24" className="w-[20px] h-[20px]" aria-hidden="true">
+                  <path
+                    fill="currentColor"
+                    d="M18.263 11.097c-.03-3.486-1.92-5.586-5.111-5.586c-2.13 0-3.922.963-4.863 2.499l2.062 1.438c.535-.843 1.272-1.543 2.628-1.543c1.528 0 2.318.85 2.544 2.431a15 15 0 0 0-2.236-.173c-4.125 0-6.068 1.867-6.068 4.336s1.943 3.99 4.804 3.99c3.139 0 5.013-2.115 5.781-4.735c.798.361 1.348 1.204 1.348 2.47c0 3.387-3.907 5.232-7.22 5.232c-4.885 0-8.077-3.207-8.077-8.424c0-6.392 4.223-10.487 9.9-10.487c3.808 0 5.69 1.671 6.97 3.914l2.108-1.475C21.44 2.078 18.331 0 13.663 0C6.227 0 1.168 5.277 1.168 12.934c0 7 4.953 11.066 10.856 11.066c4.878 0 9.809-2.846 9.809-7.716c0-2.545-1.46-4.231-3.569-5.187m-6.33 4.855c-1.077 0-2.026-.512-2.026-1.453c0-1.483 1.822-1.934 3.606-1.934c.678 0 1.34.045 1.927.173c-.422 1.927-1.671 3.215-3.508 3.214Z"
+                  />
+                </svg>
+              </a>
+            </div>
+            {igShareToast && (
+              <div className="text-[11px] font-bold text-[#7ee8ff] bg-[#091221]/95 border border-[#38e2ff]/40 rounded-[7px] px-3 py-1.5 text-center">
+                {t.shareIgHint}
+              </div>
+            )}
           </div>
         </div>
       )}
