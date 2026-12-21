@@ -25,6 +25,7 @@ import {
   Award,
   Download,
   Share2,
+  Mail,
   Search,
   RotateCcw,
   ArrowUpRight,
@@ -268,6 +269,8 @@ export default function App() {
 
   // Catalog
   const [catalog, setCatalog] = useState<CoverCatalog | null>(null);
+  const catalogRef = useRef<CoverCatalog | null>(null);
+  catalogRef.current = catalog;
   const [catalogError, setCatalogError] = useState<string | null>(null);
 
   // Settings
@@ -314,6 +317,7 @@ export default function App() {
   const [showTalentPicker, setShowTalentPicker] = useState(false);
   const [talentPickerTarget, setTalentPickerTarget] = useState<'lobby' | 'leaderboard'>('lobby');
   const [showAbout, setShowAbout] = useState(false);
+  const [copiedCompanyEmail, setCopiedCompanyEmail] = useState(false);
   const [showShareModal, setShowShareModal] = useState(false);
   const [shareCardDataUrl, setShareCardDataUrl] = useState<string | null>(null);
   const [isGeneratingShareCard, setIsGeneratingShareCard] = useState(false);
@@ -580,9 +584,10 @@ export default function App() {
       onUnlockedChange: (ok) => setAudioUnlocked(ok),
       onClipEnded: () => {
         setIsPlaying(false);
-        // 附圖4: Auto-play next track in Lobby with full mechanical cover drum + vinyl changer swap!
-        if (screen === 'lobby' && catalog && !userPausedLobbyRef.current) {
-          spinRandomLobbyTrack(catalog, true);
+        // 附圖4: Auto-play next track in Lobby / Party Room / Result with mechanical drum swap!
+        const s = screenRef.current;
+        if ((s === 'lobby' || s === 'party_room' || s === 'result') && catalogRef.current && !userPausedLobbyRef.current) {
+          spinRandomLobbyTrack(catalogRef.current, true);
         }
       },
     });
@@ -652,8 +657,8 @@ export default function App() {
     pendingSwapPlayRef.current = onReadyPlay;
     setIsSwapping(true);
     // When changer is mounted (Lobby/Quiz), AnatomyVinylChanger's onSwapSettled fires at exact touchdown (2.25s);
-    // 2900ms acts purely as a hidden-tab safety net. When unmounted (party_room), fire at 2250ms.
-    swapTimerRef.current = window.setTimeout(flushSwapPlayback, changerMounted ? 2900 : 2250);
+    // 2900ms acts purely as a hidden-tab safety net. When unmounted (party_room / result), fire at 1100ms as 3D drums settle.
+    swapTimerRef.current = window.setTimeout(flushSwapPlayback, changerMounted ? 2900 : 1100);
   };
 
   const spinRandomLobbyTrack = (cat: CoverCatalog, animateSwap: boolean) => {
@@ -707,14 +712,14 @@ export default function App() {
     setLobbyTrack(initial);
   }, [catalog, lobbyTrack]);
 
-  // Track previous screen so returning from party_room -> lobby never interrupts the spinning jukebox song!
+  // Track previous screen so returning from party_room or result -> lobby never interrupts the spinning jukebox song!
   // Also wait until Caelora Digital intro splash finishes (!showIntro) so lobby audio never clashes with intro video!
   const prevScreenRef = useRef(screen);
   useEffect(() => {
     const prev = prevScreenRef.current;
     prevScreenRef.current = screen;
     if (!catalog || screen !== 'lobby' || showIntro) return;
-    if (prev === 'playing' || prev === 'result') {
+    if (prev === 'playing') {
       introAudioStartedRef.current = true;
       spinRandomLobbyTrack(catalog, Boolean(lobbyTrackRef.current));
       return;
@@ -740,7 +745,7 @@ export default function App() {
   // the user's VERY FIRST real tap (NOT a vertical scroll drag!) starts sound immediately (no Pause->Play dance!).
   useEffect(() => {
     if (showIntro || audioUnlocked || userPausedLobby || !lobbyTrack) return;
-    if (screen !== 'lobby' && screen !== 'party_room') return;
+    if (screen !== 'lobby' && screen !== 'party_room' && screen !== 'result') return;
 
     let lastAttemptTs = 0;
     let touchStartPos: { x: number; y: number } | null = null;
@@ -845,6 +850,20 @@ export default function App() {
     [catalog, settings.talentFilter]
   );
 
+  // On mobile (< 1024px), smoothly frame [Cover + Countdown + A-D Options] in one viewport when a quiz starts,
+  // and scroll back to the Result Rank Plaque (order-1 at top) when the round concludes!
+  useEffect(() => {
+    if (typeof window === 'undefined' || window.innerWidth >= 1024) return;
+    if (screen === 'playing') {
+      window.setTimeout(() => {
+        const marqueeEl = document.querySelector('[data-tour="marquee"]');
+        marqueeEl?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 80);
+    } else if (screen === 'result') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  }, [screen]);
+
   const currentQuestion = questions[currentIndex] || null;
 
   const applyQuestionTransition = (
@@ -853,12 +872,14 @@ export default function App() {
     overrideSettings?: GameSettings
   ) => {
     clearSwapTimer();
-    engineRef.current?.pause();
     setAudioNotice(null);
     setAudioPlayBlocked(false);
 
     const qs = overrideQuestions ?? questionsRef.current;
     const activeSettings = overrideSettings ?? settingsRef.current;
+    if (nextIdx < qs.length) {
+      engineRef.current?.pause();
+    }
 
     // If a Party Guest hadn't answered the previous question before Host advanced, log a missed entry cleanly
     const prevIdx = currentIndexRef.current;
@@ -893,6 +914,14 @@ export default function App() {
       setResultRightTab(playModeRef.current === 'party' ? 'standings' : 'setlist');
       screenRef.current = 'result';
       setScreen('result');
+      // Auto-play ambient jukebox music on Result screen immediately inside the gesture stack!
+      if (catalogRef.current) {
+        spinRandomLobbyTrack(catalogRef.current, false);
+      } else if (lobbyTrackRef.current) {
+        const track = lobbyTrackRef.current;
+        setUserPausedLobby(false);
+        engineRef.current?.playSmartClip(track.id, 'vocal', track.type === 'cover', null, null, track.duration);
+      }
       return;
     }
 
@@ -1028,8 +1057,8 @@ export default function App() {
       onUnlockedChange: (ok) => setAudioUnlocked(ok),
       onClipEnded: () => {
         setIsPlaying(false);
-        // 附圖4: Auto-play next track in Lobby & Party Room waiting bay!
-        if ((screen === 'lobby' || screen === 'party_room') && catalog && !userPausedLobbyRef.current) {
+        // 附圖4: Auto-play next track in Lobby, Party Room & Result screens!
+        if ((screen === 'lobby' || screen === 'party_room' || screen === 'result') && catalog && !userPausedLobbyRef.current) {
           spinRandomLobbyTrack(catalog, true);
         }
       },
@@ -1051,9 +1080,9 @@ export default function App() {
           return;
         }
 
-        // 2. If the track currently mid-swap in Lobby/Waiting Room already failed preload, cut over immediately!
+        // 2. If the track currently mid-swap in Lobby/Waiting Room/Result already failed preload, cut over immediately!
         if (
-          (screenRef.current === 'lobby' || screenRef.current === 'party_room') &&
+          (screenRef.current === 'lobby' || screenRef.current === 'party_room' || screenRef.current === 'result') &&
           lobbyTrackRef.current?.id === failedVideoId &&
           isSwappingRef.current &&
           catalog
@@ -1076,7 +1105,7 @@ export default function App() {
         if (failedVideoId) {
           badVideoIdsRef.current.add(failedVideoId);
         }
-        if ((screen === 'lobby' || screen === 'party_room') && catalog) {
+        if ((screen === 'lobby' || screen === 'party_room' || screen === 'result') && catalog) {
           spinRandomLobbyTrack(catalog, true);
           return;
         }
@@ -1933,8 +1962,8 @@ export default function App() {
   };
 
   const leaveToLobby = () => {
-    // Only stop audio when leaving an active quiz/result; keep ambient jukebox track playing seamlessly from party_room!
-    if (screen !== 'party_room' && screen !== 'lobby') {
+    // Only stop audio when aborting an active quiz; keep ambient jukebox track playing seamlessly from party_room & result!
+    if (screen !== 'party_room' && screen !== 'lobby' && screen !== 'result') {
       engineRef.current?.stop();
     }
     clearHelloTimers();
@@ -2647,7 +2676,7 @@ export default function App() {
 
   // Visual & transport playback state: reflect REAL audio state so mobile browsers never falsely show PAUSE
   // (which previously forced users to tap PAUSE then PLAY to get sound when autoplay was blocked!).
-  const isAmbientJukebox = screen === 'lobby' || screen === 'party_room';
+  const isAmbientJukebox = screen === 'lobby' || screen === 'party_room' || screen === 'result';
   const lobbyAudioActive = isPlaying || isBuffering;
   const visualPlaying = isAmbientJukebox
     ? isPlaying && !userPausedLobby && Boolean(lobbyTrack) && !isSwapping
@@ -2882,10 +2911,12 @@ export default function App() {
         data-active-audio-id={activeAudioVideoId}
       >
         <AudioReactiveArch isPlaying={visualPlaying}>
+          {/* Mobile (< lg): Swap Vinyl Changer (order-1) above Song Marquee (order-3) so Cover + Countdown sit directly above A–D Options in one screen! Desktop (lg+): unchanged 2-tier layout. */}
+          <div className="flex flex-col gap-2.5 lg:block">
           {/* ---------- TIER 1: HUGE UPPER PROMOTIONAL SONG MARQUEE (Slot-Machine Cover Drum + Chrome Title-Strip Reel + Keys + Spectrum) ---------- */}
           <section
             data-tour="marquee"
-            className="relative grid grid-cols-1 lg:grid-cols-12 gap-2.5 sm:gap-3 items-stretch"
+            className="relative order-3 lg:order-none scroll-mt-2 grid grid-cols-1 lg:grid-cols-12 gap-2.5 sm:gap-3 items-stretch"
           >
             {/* Left 7 cols (Desktop) / Full width (Mobile): BIG Geared Slot-Machine Cylindrical MV Cover Drum */}
             <div className="lg:col-span-7 flex flex-col justify-center">
@@ -3055,12 +3086,12 @@ export default function App() {
           </section>
 
           {/* Horizontal Brushed-Chrome Structural Divider Rail */}
-          <div className="chrome-structural-rail h-[5px] sm:h-[6px] w-full rounded-full my-1.5 sm:my-2" />
+          <div className="order-2 lg:order-none chrome-structural-rail h-[5px] sm:h-[6px] w-full rounded-full lg:my-2" />
 
           {/* ---------- TIER 2: LOWER DUAL-BAY CHASSIS (Locked Exact Desktop Height across Lobby / Party / Quiz / Result!) ---------- */}
-          <section className="grid grid-cols-1 lg:grid-cols-12 gap-2.5 sm:gap-3 items-stretch lg:h-[308px]">
+          <section className="contents lg:grid lg:grid-cols-12 lg:gap-3 lg:items-stretch lg:h-[308px]">
             {/* LOWER-LEFT (6 cols): 100% Full-Bleed Vertical Play Mechanism Theatre (or Analog CNC Party QR / CNC Result Plaque) */}
-            <div data-tour="changer" className="lg:col-span-6 flex flex-col min-h-0 h-full">
+            <div data-tour="changer" className="order-1 lg:order-none lg:col-span-6 flex flex-col min-h-0 lg:h-full">
               {screen === 'party_room' ? (
                 <div className="cnc-faceplate w-full h-full flex flex-col justify-between overflow-hidden">
                   <span aria-hidden="true" className="pointer-events-none absolute top-1.5 left-1.5 w-[5px] h-[5px] rounded-full bg-slate-700 border border-slate-900 shadow-[0_0.5px_0_rgba(255,255,255,0.65)]" />
@@ -3306,7 +3337,7 @@ export default function App() {
             </div>
 
             {/* LOWER-RIGHT (6 cols): Unified Mid-Tone CNC Brushed-Aluminum Control Console */}
-            <div className="lg:col-span-6 flex flex-col min-h-0 h-full">
+            <div className="order-4 lg:order-none lg:col-span-6 flex flex-col min-h-0 lg:h-full">
               {/* LOBBY: 4 CNC-Grooved Hardware Zones */}
               {screen === 'lobby' && (
                 <div className="cnc-faceplate w-full h-full flex flex-col justify-between overflow-hidden">
@@ -4105,6 +4136,7 @@ export default function App() {
               )}
             </div>
           </section>
+          </div>
         </AudioReactiveArch>
       </main>
 
@@ -5141,8 +5173,14 @@ export default function App() {
 
       {/* ==================== CNC BRUSHED-ALUMINUM ABOUT NAMEPLATE MODAL ==================== */}
       {showAbout && (
-        <div className="fixed inset-0 z-50 bg-[#040912]/80 flex items-center justify-center p-4">
-          <div className="cnc-faceplate w-full max-w-lg !rounded-[12px] overflow-hidden shadow-[0_24px_60px_rgba(0,0,0,0.9),0_0_0_2px_rgba(12,20,34,0.95)]">
+        <div
+          className="fixed inset-0 z-50 bg-[#040912]/80 flex items-center justify-center p-4"
+          onClick={() => setShowAbout(false)}
+        >
+          <div
+            className="cnc-faceplate w-full min-w-0 max-w-lg max-h-[90svh] !rounded-[12px] overflow-y-auto jb-scroll shadow-[0_24px_60px_rgba(0,0,0,0.9),0_0_0_2px_rgba(12,20,34,0.95)]"
+            onClick={(e) => e.stopPropagation()}
+          >
             <span aria-hidden="true" className="pointer-events-none absolute top-[6px] left-[6px] w-[5px] h-[5px] rounded-full bg-slate-700 border border-slate-900 shadow-[0_0.5px_0_rgba(255,255,255,0.65)] z-20" />
             <span aria-hidden="true" className="pointer-events-none absolute top-[6px] right-[6px] w-[5px] h-[5px] rounded-full bg-slate-700 border border-slate-900 shadow-[0_0.5px_0_rgba(255,255,255,0.65)] z-20" />
             <span aria-hidden="true" className="pointer-events-none absolute bottom-[6px] left-[6px] w-[5px] h-[5px] rounded-full bg-slate-700 border border-slate-900 shadow-[0_0.5px_0_rgba(255,255,255,0.65)] z-20" />
@@ -5151,9 +5189,9 @@ export default function App() {
             {/* Top CNC Brand Nameplate Bar */}
             <div className="px-4 py-2.5 flex items-center justify-between gap-3">
               <img
-                src="/brand/caelora-digital-horizontal-color.svg"
+                src="/brand/caelora-digital-horizontal-black.svg"
                 alt="曜映數位科技 Caelora Digital"
-                className="h-6"
+                className="h-6 opacity-90 drop-shadow-[0_1px_0_rgba(255,255,255,0.55)]"
               />
               <div className="hw-key-slot shrink-0">
                 <button
@@ -5191,17 +5229,17 @@ export default function App() {
                   {
                     href: 'https://gts.caeloradigital.com/',
                     code: 'A1',
-                    label: '猜歌大挑戰｜前奏搶答＆派對同樂',
+                    label: t.aboutWorks.gts,
                   },
                   {
                     href: 'https://gacha.caeloradigital.com/',
                     code: 'A2',
-                    label: '幸運扭蛋機｜抽籤靈感＆直播贊助抽獎',
+                    label: t.aboutWorks.gacha,
                   },
                   {
                     href: 'https://wipesub.com/',
                     code: 'A3',
-                    label: 'WipeSub 隨聲字幕｜唱到哪亮到哪 KTV 逐字字幕',
+                    label: t.aboutWorks.wipesub,
                   },
                 ].map((prod) => (
                   <a
@@ -5230,6 +5268,65 @@ export default function App() {
                     </span>
                   </a>
                 ))}
+              </div>
+            </div>
+
+            <div className="cnc-groove" />
+
+            {/* Bottom CNC Contact Bay — 曜映數位科技 Caelora Digital */}
+            <div className="px-4 py-3 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[10.5px] font-black text-[#121f32] tracking-wide drop-shadow-[0_1px_0_rgba(255,255,255,0.5)] truncate">
+                  {t.contactHeading}
+                </span>
+                <span className="text-[9.5px] font-mono font-bold text-[#1f3047] shrink-0">
+                  曜映數位 Caelora Digital
+                </span>
+              </div>
+
+              <div className="rounded-[7px] bg-gradient-to-b from-[#0b1322] via-[#101c30] to-[#09111e] border border-slate-700/90 shadow-[inset_0_3px_10px_rgba(0,0,0,0.92),0_1px_0_rgba(255,255,255,0.6)] px-3 py-2 flex items-center justify-between gap-2">
+                <a
+                  href="mailto:contact@caeloradigital.com"
+                  className="inline-flex items-center gap-2 text-xs font-mono font-bold text-[#e6f4ff] hover:text-[#66ebff] transition min-w-0"
+                >
+                  <Mail className="w-3.5 h-3.5 text-[#5ce1ff] shrink-0" />
+                  <span className="truncate">contact@caeloradigital.com</span>
+                </a>
+                <div className="hw-key-slot shrink-0">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const email = 'contact@caeloradigital.com';
+                      try {
+                        await navigator.clipboard.writeText(email);
+                      } catch {
+                        const ta = document.createElement('textarea');
+                        ta.value = email;
+                        document.body.appendChild(ta);
+                        ta.select();
+                        document.execCommand('copy');
+                        document.body.removeChild(ta);
+                      }
+                      setCopiedCompanyEmail(true);
+                      window.setTimeout(() => setCopiedCompanyEmail(false), 2000);
+                    }}
+                    className={`px-2.5 py-1 rounded-[4px] text-[10.5px] font-black inline-flex items-center gap-1 whitespace-nowrap cursor-pointer ${
+                      copiedCompanyEmail ? 'brand-glass-key brand-glass-cyan-active' : 'hw-key'
+                    }`}
+                  >
+                    {copiedCompanyEmail ? (
+                      <>
+                        <Check className="w-3 h-3 shrink-0" />
+                        <span>{t.contactCopiedBtn}</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3 h-3 shrink-0" />
+                        <span>{t.contactCopyBtn}</span>
+                      </>
+                    )}
+                  </button>
+                </div>
               </div>
             </div>
           </div>

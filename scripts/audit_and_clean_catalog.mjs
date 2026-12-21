@@ -38,8 +38,9 @@ const CHECKPOINT_PATH = path.resolve(getArg('--checkpoint', 'catalog_audit_v2_ch
 const REPORT_PATH = path.resolve(getArg('--report', 'catalog_audit_v2_report.json'));
 const APPLY = process.argv.includes('--apply');
 const YT_API_KEY = getArg('--youtube-api-key', process.env.YOUTUBE_API_KEY || '');
-const CONCURRENCY = Number(getArg('--concurrency', '8')) || 8;
-const DELAY_MS = Number(getArg('--delay', '80')) || 80;
+const CONCURRENCY = Number(getArg('--concurrency', '1')) || 1;
+const DELAY_MS = Number(getArg('--delay', '950')) || 950;
+const BATCH_LIMIT = Number(getArg('--limit', '0')) || 0;
 const SILENT_DB_THRESHOLD = -35; // Normal songs are -16 to -4 LUFS; <= -35 LUFS is effectively silent
 
 function parseIso8601Duration(iso) {
@@ -340,8 +341,9 @@ async function main() {
     console.log(`Resumed ${results.size}/${uniqueIds.length} verified records from checkpoint.`);
   }
 
-  const pendingIds = uniqueIds.filter((id) => !results.has(id));
-  console.log(`Remaining to inspect: ${pendingIds.length} IDs (mode=${YT_API_KEY ? 'youtube_data_api_v3' : 'watch_html'}, concurrency=${CONCURRENCY}, delay=${DELAY_MS}ms).`);
+  const allPendingIds = uniqueIds.filter((id) => !results.has(id));
+  const pendingIds = BATCH_LIMIT > 0 ? allPendingIds.slice(0, BATCH_LIMIT) : allPendingIds;
+  console.log(`Remaining total: ${allPendingIds.length} IDs | This batch: ${pendingIds.length} IDs (mode=${YT_API_KEY ? 'youtube_data_api_v3' : 'watch_html'}, concurrency=${CONCURRENCY}, delay=${DELAY_MS}ms).`);
 
   const startTs = Date.now();
   let cursor = 0;
@@ -397,19 +399,9 @@ async function main() {
           const rec = await inspectVideo(id);
           if (rec.rateLimited) {
             liveStats.rateLimited++;
-            consecutive429++;
-            if (consecutive429 >= 8 || totalCooldowns >= 6) {
-              aborted = true;
-              return;
-            }
-            totalCooldowns++;
-            const waitMs = 60000 * totalCooldowns;
-            console.log(`[Audit] Rate-limit signal at ${results.size}/${uniqueIds.length}; pausing politely for ${waitMs / 1000}s...`);
-            cooldownUntil = Date.now() + waitMs;
-            // Push back failed id to retry once after cooldown
-            pendingIds.push(id);
-            await sleep(waitMs);
-            continue;
+            console.log(`[Audit] Rate-limit (HTTP 429) observed at ${results.size}/${uniqueIds.length}; stopping cleanly without retry so cooldown resets.`);
+            aborted = true;
+            return;
           }
           consecutive429 = 0;
           results.set(id, rec);
@@ -437,7 +429,7 @@ async function main() {
           results.set(id, { id, error: String(err?.message || err) });
         }
         processedNow++;
-        if (processedNow % 150 === 0 || processedNow === pendingIds.length) {
+        if (processedNow % 50 === 0 || processedNow === pendingIds.length) {
           const elapsed = ((Date.now() - startTs) / 1000).toFixed(1);
           const rate = (processedNow / Math.max(0.1, (Date.now() - startTs) / 1000)).toFixed(1);
           console.log(

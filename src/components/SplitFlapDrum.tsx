@@ -702,7 +702,7 @@ export const MechanicalQuizOptionDrum: React.FC<MechanicalQuizOptionDrumProps> =
   }
 
   return (
-    <div className="quiz-key-well flex-1 flex items-center gap-1 min-h-[46px]">
+    <div className="quiz-key-well h-[50px] lg:h-auto lg:flex-1 flex items-center gap-1 min-h-[46px]">
       <span
         aria-hidden="true"
         className="w-[4.5px] h-[24px] rounded-[1.5px] bg-gradient-to-b from-[#cbd5e1] via-[#64748b] to-[#1e293b] border border-slate-950 shrink-0 ml-[1px]"
@@ -717,7 +717,7 @@ export const MechanicalQuizOptionDrum: React.FC<MechanicalQuizOptionDrumProps> =
         <div
           ref={viewportRef}
           style={{ perspective: `${Math.round(height * 5.2)}px` }}
-          className="relative w-full h-full min-h-[42px] overflow-hidden rounded-[5px]"
+          className="relative w-full h-full overflow-hidden rounded-[5px]"
         >
           <div
             style={{
