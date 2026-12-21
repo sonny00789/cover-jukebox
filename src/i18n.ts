@@ -201,12 +201,6 @@ export interface UiStrings {
   saveKey: string;
   saved: string;
   aboutDisclaimer: string;
-  moreWorks: string;
-  aboutWorks: {
-    gts: string;
-    gacha: string;
-    wipesub: string;
-  };
   contactHeading: string;
   contactCopyBtn: string;
   contactCopiedBtn: string;
@@ -425,13 +419,7 @@ export const TRANSLATIONS: Record<UiLang, UiStrings> = {
     saveKey: '儲存金鑰',
     saved: '已儲存！',
     aboutDisclaimer: '本專案為非官方粉絲向互動點唱猜歌遊戲，遵循 COVER 株式會社二次創作規範製作。所有音樂透過 YouTube 官方嵌入播放，版權歸 COVER Corp. 及各原著作權人所有。',
-    moreWorks: '曜映數位科技更多作品',
-    aboutWorks: {
-      gts: '猜歌大挑戰｜前奏搶答＆派對同樂',
-      gacha: '幸運扭蛋機｜抽籤靈感＆直播贊助抽獎',
-      wipesub: 'WipeSub 隨聲字幕｜唱到哪亮到哪 KTV 逐字字幕',
-    },
-    contactHeading: '品牌聯名 / 遊戲化合作 / 聯繫我們',
+    contactHeading: '問題回報 / 歌曲勘誤 / 聯絡方式',
     contactCopyBtn: '複製',
     contactCopiedBtn: '已複製',
     tourBadge: '機台功能導覽',
@@ -651,13 +639,7 @@ export const TRANSLATIONS: Record<UiLang, UiStrings> = {
     saveKey: 'Save Key',
     saved: 'Saved!',
     aboutDisclaimer: 'Unofficial fan-made interactive jukebox quiz created under COVER Corp. derivative work guidelines. All audio plays via official YouTube embeds; all rights belong to COVER Corp. and respective owners.',
-    moreWorks: 'More by Caelora Digital',
-    aboutWorks: {
-      gts: 'Guess The Song｜Intro Quiz & Party Mode',
-      gacha: 'Lucky Gacha｜Live Draw & Stream Giveaway',
-      wipesub: 'WipeSub｜Auto-Synced Karaoke Subtitles',
-    },
-    contactHeading: 'Brand Collab / Gamification / Contact Us',
+    contactHeading: 'Feedback / Song Corrections / Contact',
     contactCopyBtn: 'Copy',
     contactCopiedBtn: 'Copied',
     tourBadge: 'Jukebox Guide',
@@ -877,13 +859,7 @@ export const TRANSLATIONS: Record<UiLang, UiStrings> = {
     saveKey: '保存する',
     saved: '保存しました！',
     aboutDisclaimer: '本サイトはカバー株式会社の二次創作ガイドラインに基づく非公式ファンメイド企画です。音源はYouTube公式埋め込みで再生されます。',
-    moreWorks: 'Caelora Digital の他の作品',
-    aboutWorks: {
-      gts: 'Guess The Song｜イントロ早押し＆パーティー対戦',
-      gacha: 'ラッキーガチャ｜オンライン抽選＆配信企画ツール',
-      wipesub: 'WipeSub｜歌唱同期カラオケ字幕ツール',
-    },
-    contactHeading: 'コラボ / ゲーミフィケーション / お問い合わせ',
+    contactHeading: '不具合報告 / 楽曲修正 / お問い合わせ',
     contactCopyBtn: 'コピー',
     contactCopiedBtn: 'コピー済',
     tourBadge: '機能ガイド',
@@ -1103,13 +1079,7 @@ export const TRANSLATIONS: Record<UiLang, UiStrings> = {
     saveKey: 'Simpan Kunci',
     saved: 'Tersimpan!',
     aboutDisclaimer: 'Proyek penggemar tidak resmi sesuai panduan karya turunan COVER Corp. Semua audio diputar melalui embed resmi YouTube.',
-    moreWorks: 'Karya Lain Caelora Digital',
-    aboutWorks: {
-      gts: 'Guess The Song｜Kuis Intro & Mode Pesta',
-      gacha: 'Lucky Gacha｜Undian Online & Giveaway Live',
-      wipesub: 'WipeSub｜Subtitle Karaoke Sinkron Otomatis',
-    },
-    contactHeading: 'Kolaborasi / Gamifikasi / Hubungi Kami',
+    contactHeading: 'Masukan / Koreksi Lagu / Kontak',
     contactCopyBtn: 'Salin',
     contactCopiedBtn: 'Tersalin',
     tourBadge: 'Panduan Panel',

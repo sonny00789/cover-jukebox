@@ -1,8 +1,8 @@
 # Who's COVER?｜hololive production song challenge — Full Multilingual Reference
 
-Official URL: https://cover-jukebox.caeloradigital.com/
-Developer: 曜映數位科技 Caelora Digital (contact@caeloradigital.com)
-License / Fan-Work Status: Unofficial fan-made interactive music quiz following COVER Corp.'s derivative work guidelines. All audio plays via official YouTube embeds; all rights belong to COVER Corp. and respective copyright holders.
+URL: https://cover-jukebox.caeloradigital.com/
+Contact: contact@caeloradigital.com
+License / Fan-Work Status: Unofficial non-commercial fan-made interactive music quiz following COVER Corp.'s derivative work guidelines. All audio plays via official YouTube embeds; all rights belong to COVER Corp. and respective copyright holders.
 
 ---
 

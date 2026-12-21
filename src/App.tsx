@@ -65,6 +65,7 @@ import { AudioReactiveArch } from './components/AudioReactiveArch';
 import { BeatSpectrumMonitor } from './components/BeatSpectrumMonitor';
 import { FlipCountdownClock } from './components/FlipCountdownClock';
 import { SpotlightTour } from './components/SpotlightTour';
+import { WhosCoverIntro } from './components/WhosCoverIntro';
 import {
   MechanicalCoverDrum,
   MechanicalPaperTicket,
@@ -215,10 +216,9 @@ interface PartyPlayer {
 }
 
 export default function App() {
-  // Caelora Digital (曜映數位) Intro Logo Splash (plays once on page load; muted-fallback if autoplay blocked)
+  // Who's COVER? Obsidian Vinyl Prism Opening Motion-Logo Splash (pure 60fps SVG/CSS)
   const [showIntro, setShowIntro] = useState(true);
   const [introFading, setIntroFading] = useState(false);
-  const introVideoRef = useRef<HTMLVideoElement | null>(null);
   const introDismissedRef = useRef(false);
   const introAudioStartedRef = useRef(false);
 
@@ -230,24 +230,6 @@ export default function App() {
       setShowIntro(false);
     }, 500);
   };
-
-  useEffect(() => {
-    if (!showIntro) return;
-    const videoEl = introVideoRef.current;
-    if (videoEl) {
-      videoEl.muted = false;
-      videoEl.play().catch(() => {
-        videoEl.muted = true;
-        videoEl.play().catch(() => {
-          dismissIntro();
-        });
-      });
-    }
-    const safetyTimer = window.setTimeout(() => {
-      dismissIntro();
-    }, 12000);
-    return () => window.clearTimeout(safetyTimer);
-  }, [showIntro]);
 
   // Language state (ZH | EN | JP | ID)
   const [uiLang, setUiLang] = useState<UiLang>(() => {
@@ -713,7 +695,7 @@ export default function App() {
   }, [catalog, lobbyTrack]);
 
   // Track previous screen so returning from party_room or result -> lobby never interrupts the spinning jukebox song!
-  // Also wait until Caelora Digital intro splash finishes (!showIntro) so lobby audio never clashes with intro video!
+  // Wait until the Who's COVER? opening motion-logo finishes (!showIntro) before starting lobby audio!
   const prevScreenRef = useRef(screen);
   useEffect(() => {
     const prev = prevScreenRef.current;
@@ -2751,58 +2733,31 @@ export default function App() {
 
   return (
     <div className="studio-stage flex flex-col items-center justify-start lg:justify-center px-2.5 sm:px-4 py-2 sm:py-2 overflow-x-clip">
-      {/* Caelora Digital (曜映數位) Intro Logo Splash — plays on page load, muted-fallback + CNC skip key */}
+      {/* Who's COVER? Obsidian Vinyl Prism Opening Motion-Logo Splash + CNC Skip Key */}
       {showIntro && (
-        <div
-          onClick={() => {
-            if (introVideoRef.current && introVideoRef.current.muted) {
-              introVideoRef.current.muted = false;
+        <WhosCoverIntro
+          fading={introFading}
+          skipLabel={t.introSkip}
+          onComplete={dismissIntro}
+          onSkip={() => {
+            const track = lobbyTrackRef.current;
+            if (track && screenRef.current === 'lobby') {
+              introAudioStartedRef.current = true;
+              setUserPausedLobby(false);
+              engineRef.current?.playSmartClip(
+                track.id,
+                'vocal',
+                track.type === 'cover',
+                null,
+                null,
+                track.duration
+              );
+            } else {
+              engineRef.current?.unlockFromGesture(track?.id, undefined, track?.duration);
             }
+            dismissIntro();
           }}
-          className={`fixed inset-0 z-[100] bg-black flex items-center justify-center transition-opacity duration-500 ${
-            introFading ? 'opacity-0 pointer-events-none' : 'opacity-100'
-          }`}
-        >
-          <video
-            ref={introVideoRef}
-            src="/intro-logo.mp4"
-            autoPlay
-            playsInline
-            preload="auto"
-            onEnded={dismissIntro}
-            onError={dismissIntro}
-            className="w-full h-full object-contain"
-          />
-          <div className="fixed bottom-5 right-5 z-[101] hw-key-slot">
-            <button
-              type="button"
-              data-audio-self-handled="1"
-              onClick={(e) => {
-                e.stopPropagation();
-                introVideoRef.current?.pause();
-                const track = lobbyTrackRef.current;
-                if (track && screenRef.current === 'lobby') {
-                  introAudioStartedRef.current = true;
-                  setUserPausedLobby(false);
-                  engineRef.current?.playSmartClip(
-                    track.id,
-                    'vocal',
-                    track.type === 'cover',
-                    null,
-                    null,
-                    track.duration
-                  );
-                } else {
-                  engineRef.current?.unlockFromGesture(track?.id, undefined, track?.duration);
-                }
-                dismissIntro();
-              }}
-              className="hw-key px-3.5 py-1.5 rounded-[5px] text-xs font-black tracking-wide cursor-pointer"
-            >
-              {t.introSkip}
-            </button>
-          </div>
-        </div>
+        />
       )}
 
       {/* In-Viewport 1×1 Clipped Invisible YouTube IFrame Player (inner 200×200 satisfies YT API, 1×1 clip prevents any visual leak while staying inside viewport for iOS Safari!) */}
@@ -4145,7 +4100,7 @@ export default function App() {
         <section className="sr-only" aria-label="Who's COVER? Multilingual Overview">
           <h1>Who&apos;s COVER?｜hololive production song challenge</h1>
           <p lang="zh-Hant">
-            曜映數位科技打造的復古機械點唱機風格 hololive 與 HOLOSTARS 原創曲及翻唱曲猜歌挑戰遊戲，支援人聲精華閃猜、單推專場、2–20 人 QR 掃碼派對與細分全球排行榜。
+            非官方粉絲向復古機械點唱機風格 hololive 與 HOLOSTARS 原創曲及翻唱曲猜歌挑戰遊戲，支援人聲精華閃猜、單推專場、2–20 人 QR 掃碼派對與細分全球排行榜。
           </p>
           <p lang="zh-Hans">
             免费免安装的 hololive 与 HOLOSTARS 原创曲及翻唱曲复古点唱机猜歌游戏，支持人声高潮定位、单推专场、2–20 人扫码派对与全球排行榜。
@@ -5186,13 +5141,14 @@ export default function App() {
             <span aria-hidden="true" className="pointer-events-none absolute bottom-[6px] left-[6px] w-[5px] h-[5px] rounded-full bg-slate-700 border border-slate-900 shadow-[0_0.5px_0_rgba(255,255,255,0.65)] z-20" />
             <span aria-hidden="true" className="pointer-events-none absolute bottom-[6px] right-[6px] w-[5px] h-[5px] rounded-full bg-slate-700 border border-slate-900 shadow-[0_0.5px_0_rgba(255,255,255,0.65)] z-20" />
 
-            {/* Top CNC Brand Nameplate Bar */}
+            {/* Top CNC Fan-Project Nameplate Bar (Zero Corporate Branding per COVER Derivative Works Guidelines) */}
             <div className="px-4 py-2.5 flex items-center justify-between gap-3">
-              <img
-                src="/brand/caelora-digital-horizontal-black.svg"
-                alt="曜映數位科技 Caelora Digital"
-                className="h-6 opacity-90 drop-shadow-[0_1px_0_rgba(255,255,255,0.55)]"
-              />
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="w-[7px] h-[7px] rounded-full bg-[#27c7ff] border border-slate-900 shadow-[0_0_6px_#27c7ff] shrink-0" />
+                <span className="text-xs font-black tracking-wider text-[#121f32] uppercase truncate drop-shadow-[0_1px_0_rgba(255,255,255,0.5)]">
+                  {t.about} · WHO&apos;S COVER?
+                </span>
+              </div>
               <div className="hw-key-slot shrink-0">
                 <button
                   onClick={() => setShowAbout(false)}
@@ -5206,7 +5162,7 @@ export default function App() {
 
             <div className="cnc-groove" />
 
-            {/* Recessed Dark-Glass Disclaimer Plaque */}
+            {/* Recessed Dark-Glass Unofficial Fan-Project Disclaimer Plaque */}
             <div className="px-4 py-3">
               <div className="rounded-[7px] bg-gradient-to-b from-[#0b1322] via-[#101c30] to-[#09111e] border border-slate-700/90 shadow-[inset_0_3px_10px_rgba(0,0,0,0.92),0_1px_0_rgba(255,255,255,0.6)] p-3">
                 <p className="text-xs text-[#cad8e8] leading-relaxed">{t.aboutDisclaimer}</p>
@@ -5215,73 +5171,13 @@ export default function App() {
 
             <div className="cnc-groove" />
 
-            {/* Engraved Product Directory Bay with Seeburg Bone-Parchment Plaques */}
-            <div className="px-4 py-3 space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="text-[10.5px] font-black text-[#121f32] uppercase tracking-wider drop-shadow-[0_1px_0_rgba(255,255,255,0.5)]">
-                  {t.moreWorks}
-                </span>
-                <span className="w-[6px] h-[6px] rounded-full bg-[#27c7ff] border border-slate-900 shadow-[0_0_6px_#27c7ff]" />
-              </div>
-
-              <div className="rounded-[8px] bg-[#0c1422] border border-slate-700/90 shadow-[inset_0_4px_12px_rgba(0,0,0,0.9),0_1px_0_rgba(255,255,255,0.55)] p-1.5 space-y-1.5">
-                {[
-                  {
-                    href: 'https://gts.caeloradigital.com/',
-                    code: 'A1',
-                    label: t.aboutWorks.gts,
-                  },
-                  {
-                    href: 'https://gacha.caeloradigital.com/',
-                    code: 'A2',
-                    label: t.aboutWorks.gacha,
-                  },
-                  {
-                    href: 'https://wipesub.com/',
-                    code: 'A3',
-                    label: t.aboutWorks.wipesub,
-                  },
-                ].map((prod) => (
-                  <a
-                    key={prod.code}
-                    href={prod.href}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="ticket-paper-surface relative px-2.5 py-2 rounded-[5px] border border-slate-400/75 hover:brightness-105 transition flex items-center justify-between gap-2 overflow-hidden group"
-                  >
-                    <span
-                      aria-hidden="true"
-                      className="pointer-events-none absolute top-0 inset-x-0 h-[2px] bg-gradient-to-r from-[#0284c7] via-[#4f6bff] to-[#0284c7] opacity-80"
-                    />
-                    <span className="flex items-center gap-2 min-w-0">
-                      <span className="px-1.5 py-[2px] rounded-[3px] bg-[#132033] text-[#6ee7ff] font-mono text-[10px] font-black shrink-0">
-                        {prod.code}
-                      </span>
-                      <span className="text-xs font-black text-[#0f172a] truncate">
-                        {prod.label}
-                      </span>
-                    </span>
-                    <span className="hw-key-slot shrink-0">
-                      <span className="hw-key px-1.5 py-0.5 rounded-[4px] inline-flex items-center">
-                        <ArrowUpRight className="w-3.5 h-3.5 text-[#0f172a]" />
-                      </span>
-                    </span>
-                  </a>
-                ))}
-              </div>
-            </div>
-
-            <div className="cnc-groove" />
-
-            {/* Bottom CNC Contact Bay — 曜映數位科技 Caelora Digital */}
+            {/* Bottom CNC Contact Bay (Feedback / Song Corrections / Takedown Contact Only) */}
             <div className="px-4 py-3 space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[10.5px] font-black text-[#121f32] tracking-wide drop-shadow-[0_1px_0_rgba(255,255,255,0.5)] truncate">
                   {t.contactHeading}
                 </span>
-                <span className="text-[9.5px] font-mono font-bold text-[#1f3047] shrink-0">
-                  曜映數位 Caelora Digital
-                </span>
+                <span className="w-[6px] h-[6px] rounded-full bg-[#27c7ff] border border-slate-900 shadow-[0_0_6px_#27c7ff] shrink-0" />
               </div>
 
               <div className="rounded-[7px] bg-gradient-to-b from-[#0b1322] via-[#101c30] to-[#09111e] border border-slate-700/90 shadow-[inset_0_3px_10px_rgba(0,0,0,0.92),0_1px_0_rgba(255,255,255,0.6)] px-3 py-2 flex items-center justify-between gap-2">

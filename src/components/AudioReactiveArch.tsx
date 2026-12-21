@@ -439,29 +439,29 @@ export const AudioReactiveArch: React.FC<AudioReactiveArchProps> = ({
         <div className="p-2.5 sm:p-3.5">{children}</div>
 
         {/* Integrated Brushed-Aluminum Bottom Apron with Left/Right Chasing Neon Jewel Clusters */}
-        <div className="h-[22px] px-4 sm:px-6 flex items-center justify-between bg-gradient-to-b from-[#7a899c] via-[#566578] to-[#344152] border-t border-white/40 shadow-[inset_0_2px_4px_rgba(0,0,0,0.45)]">
-          <div className="flex items-center gap-2">
+        <div className="h-[22px] px-2.5 sm:px-6 flex items-center justify-between gap-1 bg-gradient-to-b from-[#7a899c] via-[#566578] to-[#344152] border-t border-white/40 shadow-[inset_0_2px_4px_rgba(0,0,0,0.45)]">
+          <div className="flex items-center gap-1 sm:gap-2 shrink-0">
             {Array.from({ length: JEWELS_PER_SIDE }).map((_, i) => (
               <span
                 key={`l-${i}`}
                 ref={(el) => {
                   leftJewelsRef.current[i] = el;
                 }}
-                className="w-[8px] h-[8px] rounded-full border border-slate-900/80 transition-opacity duration-75"
+                className="w-[7px] h-[7px] sm:w-[8px] sm:h-[8px] rounded-full border border-slate-900/80 transition-opacity duration-75"
               />
             ))}
           </div>
-          <span className="text-[9px] font-mono font-bold tracking-[0.26em] text-slate-200/65 uppercase hidden sm:inline">
-            SELECT-O-MATIC · 45 RPM HI-FI STEREO
+          <span className="text-[7.5px] sm:text-[9px] font-mono font-bold tracking-[0.06em] sm:tracking-[0.2em] text-slate-100/80 uppercase text-center truncate px-1 min-w-0">
+            UNOFFICIAL FAN-MADE · © COVER CORP.
           </span>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1 sm:gap-2 shrink-0">
             {Array.from({ length: JEWELS_PER_SIDE }).map((_, i) => (
               <span
                 key={`r-${i}`}
                 ref={(el) => {
                   rightJewelsRef.current[i] = el;
                 }}
-                className="w-[8px] h-[8px] rounded-full border border-slate-900/80 transition-opacity duration-75"
+                className="w-[7px] h-[7px] sm:w-[8px] sm:h-[8px] rounded-full border border-slate-900/80 transition-opacity duration-75"
               />
             ))}
           </div>

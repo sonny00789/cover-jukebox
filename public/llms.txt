@@ -3,13 +3,13 @@
 > Multilingual browser-based retro jukebox song quiz for COVER Corp.'s **hololive** & **HOLOSTARS** original songs and covers (歌ってみた). Free, no install, mobile & desktop ready.
 > Full detailed reference: https://cover-jukebox.caeloradigital.com/llms-full.txt
 
-- **Official URL**: https://cover-jukebox.caeloradigital.com/
-- **Creator**: 曜映數位科技 Caelora Digital (`contact@caeloradigital.com`)
+- **URL**: https://cover-jukebox.caeloradigital.com/
+- **Project Type**: Unofficial Fan-Made Non-Commercial Derivative Web App (contact: `contact@caeloradigital.com`)
 - **Languages Covered (Search & UI)**: Traditional Chinese (繁體中文 / `zh-Hant`), Simplified Chinese (简体中文 / `zh-Hans`), Japanese (日本語 / `ja`), English (`en`), Indonesian (Bahasa Indonesia / `id`)
 - **Notice**: Unofficial fan-made interactive music quiz created under COVER Corp.'s derivative work guidelines. All audio streams via official YouTube embeds; private, unlisted, unembeddable, and silent tracks are excluded.
 
 ## 繁體中文（zh-Hant）
-曜映數位科技打造的復古垂直播放機械點唱機風格 hololive production（hololive 與 HOLOSTARS）原創曲與歌ってみた翻唱曲猜歌遊戲。支援中／英／日／印尼四語切換、智慧人聲精華定位閃猜（避開同首翻唱曲前奏雷同）、單推專場（Oshi Mode）、2–20 人 QR 掃碼即時派對、依面板 9 項設定細分的全球排行榜，以及 45 RPM 黑膠最速成績卡 SNS 一鍵分享（Instagram、LINE、Facebook、X、Threads）。
+非官方粉絲向復古垂直播放機械點唱機風格 hololive production（hololive 與 HOLOSTARS）原創曲與歌ってみた翻唱曲猜歌遊戲。支援中／英／日／印尼四語切換、智慧人聲精華定位閃猜（避開同首翻唱曲前奏雷同）、單推專場（Oshi Mode）、2–20 人 QR 掃碼即時派對、依面板 9 項設定細分的全球排行榜，以及 45 RPM 黑膠最速成績卡 SNS 一鍵分享（Instagram、LINE、Facebook、X、Threads）。
 
 ## 简体中文（zh-Hans）
 免费免安装的 hololive 与 HOLOSTARS 原创曲及翻唱曲（歌ってみた）复古机械点唱机猜歌挑战网页。默认从人声高潮片段开播，避免热门翻唱曲前奏雷同难以辨认；支持单推专场（Oshi Mode）、期数与年份旋钮筛选、2–20 人扫码跨手机实时派对抢答、9 维度细分化全球排行榜以及 45 RPM 黑胶战绩卡生成与分享。
@@ -22,8 +22,3 @@ Who's COVER? is a free, zero-install browser retro jukebox music quiz featuring 
 
 ## Bahasa Indonesia (id)
 Who's COVER? adalah game web gratis tanpa instalasi bergaya jukebox retro untuk menebak lagu original dan cover (utattemita) seluruh talent hololive & HOLOSTARS. Fitur utama meliputi pemutaran otomatis dari cuplikan vokal utama, mode Oshi khusus satu member, ruang pesta QR real-time untuk 2–20 pemain, papan peringkat global berdasarkan 9 kombinasi filter panel, serta kartu skor piringan hitam 45 RPM yang siap dibagikan ke Instagram, LINE, Facebook, X, dan Threads.
-
-## Other Caelora Digital Web Apps
-- Guess The Song 猜歌大挑戰: https://gts.caeloradigital.com/
-- 幸運扭蛋機 Lucky Gacha: https://gacha.caeloradigital.com/
-- WipeSub 隨聲字幕: https://wipesub.com/
