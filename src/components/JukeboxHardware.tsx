@@ -1,0 +1,574 @@
+/*
+ * Palette A (Studio Steel & Bone Ivory) — Sculpted Studio-Lit 3D Metallic Hardware Controls
+ * Combines fixed overhead studio lighting, multi-stop specular bevels, tactile cast shadows,
+ * and physical micro-mechanics (zero flat schematic polygon fills & zero rotating PNG glare!):
+ *  - VerticalTogglePair     : Beveled 3D machined hex-nut + threaded bushing + mirror-chrome pitching bat lever
+ *  - HorizontalSlotSlider   : Recessed CNC guide slot + 9-tick ruler + sculpted 3D aluminum/champagne fader cap
+ *  - AnatomyVolumeFader     : Continuous sculpted 3D aluminum/champagne volume fader + 9-tick ruler
+ *  - IntegratedCollabButton : Deep CNC circular socket + domed 3D chrome plunger cap with Z-axis sink & cyan glow
+ *  - PrecisionRotaryKnob    : Fixed-light 36-tooth knurled gunmetal drum + champagne chamfer + orbiting pointer
+ */
+
+import React from 'react';
+
+/* ---------- 1. Sculpted 3D Beveled Hex-Nut Mirror-Chrome Bat Toggle Switches (Solo / Party) ---------- */
+interface VerticalTogglePairProps {
+  soloLabel: string;
+  partyLabel: string;
+  isParty: boolean;
+  onSelect: (party: boolean) => void;
+}
+
+const SculptedChromeToggleSvg: React.FC<{ active: boolean; idPrefix: string }> = ({
+  active,
+  idPrefix,
+}) => (
+  <svg viewBox="0 0 48 52" className="w-[36px] h-[40px] sm:w-[38px] sm:h-[42px]" aria-hidden="true">
+    <defs>
+      <radialGradient id={`${idPrefix}-well`} cx="50%" cy="40%" r="60%">
+        <stop offset="0%" stopColor="#090f1a" />
+        <stop offset="70%" stopColor="#172233" />
+        <stop offset="100%" stopColor="#3c4c63" />
+      </radialGradient>
+      <linearGradient id={`${idPrefix}-hex-top`} x1="15%" y1="0%" x2="85%" y2="100%">
+        <stop offset="0%" stopColor="#ffffff" />
+        <stop offset="28%" stopColor="#d4dfec" />
+        <stop offset="65%" stopColor="#8697ad" />
+        <stop offset="100%" stopColor="#3a495e" />
+      </linearGradient>
+      <linearGradient id={`${idPrefix}-hex-in`} x1="0%" y1="0%" x2="0%" y2="100%">
+        <stop offset="0%" stopColor="#eef4fb" />
+        <stop offset="50%" stopColor="#a9b8ca" />
+        <stop offset="100%" stopColor="#56667c" />
+      </linearGradient>
+      <linearGradient id={`${idPrefix}-collar`} x1="0%" y1="0%" x2="100%" y2="0%">
+        <stop offset="0%" stopColor="#3c4b5e" />
+        <stop offset="30%" stopColor="#e8f0f9" />
+        <stop offset="55%" stopColor="#9aaac0" />
+        <stop offset="80%" stopColor="#d6e2ef" />
+        <stop offset="100%" stopColor="#283547" />
+      </linearGradient>
+      <linearGradient id={`${idPrefix}-bat`} x1="0%" y1="0%" x2="100%" y2="0%">
+        <stop offset="0%" stopColor="#334155" />
+        <stop offset="26%" stopColor="#ffffff" />
+        <stop offset="54%" stopColor="#cbd5e1" />
+        <stop offset="82%" stopColor="#64748b" />
+        <stop offset="100%" stopColor="#1e293b" />
+      </linearGradient>
+      <radialGradient id={`${idPrefix}-tip`} cx="35%" cy="30%" r="70%">
+        <stop offset="0%" stopColor="#ffffff" />
+        <stop offset="42%" stopColor="#d9e4f2" />
+        <stop offset="78%" stopColor="#7b8ea6" />
+        <stop offset="100%" stopColor="#253245" />
+      </radialGradient>
+      <linearGradient id={`${idPrefix}-champagne`} x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stopColor="#f0e4ca" />
+        <stop offset="50%" stopColor="#b8a47e" />
+        <stop offset="100%" stopColor="#5a4d36" />
+      </linearGradient>
+    </defs>
+
+    {/* Top Pinpoint Recessed LED Status Jewel */}
+    <circle cx="24" cy="5.5" r="4.2" fill="#121c2c" stroke="rgba(255,255,255,0.5)" strokeWidth="0.7" />
+    <circle
+      cx="24"
+      cy="5.5"
+      r="2.9"
+      fill={active ? '#44e5ff' : '#334155'}
+      stroke="#090f1a"
+      strokeWidth="0.6"
+    />
+    {active && <circle cx="23.1" cy="4.6" r="1.05" fill="#ffffff" />}
+
+    {/* Ambient Occlusion Cast Shadow beneath Hex Nut */}
+    <ellipse cx="24" cy="31.5" rx="15.2" ry="13.8" fill="rgba(4,9,18,0.52)" />
+
+    {/* Recessed Circular Bezel Washer */}
+    <circle
+      cx="24"
+      cy="29"
+      r="14.6"
+      fill={`url(#${idPrefix}-well)`}
+      stroke="rgba(255,255,255,0.58)"
+      strokeWidth="0.9"
+    />
+
+    {/* Sculpted 3D Beveled Machined Hex Nut */}
+    <polygon
+      points="24,15.4 35.8,22.2 35.8,35.8 24,42.6 12.2,35.8 12.2,22.2"
+      fill={`url(#${idPrefix}-hex-top)`}
+      stroke="#141f30"
+      strokeWidth="1.05"
+    />
+    <polygon
+      points="24,17.8 33.6,23.4 33.6,34.6 24,40.2 14.4,34.6 14.4,23.4"
+      fill={`url(#${idPrefix}-hex-in)`}
+      stroke="rgba(255,255,255,0.45)"
+      strokeWidth="0.6"
+    />
+
+    {/* Threaded Chrome Collar Bushing + Champagne Seating Ring */}
+    <circle cx="24" cy="29" r="8.2" fill={`url(#${idPrefix}-collar)`} stroke="#1a2638" strokeWidth="0.9" />
+    <circle cx="24" cy="29" r="6.3" fill="none" stroke={`url(#${idPrefix}-champagne)`} strokeWidth="1.2" />
+    <circle cx="24" cy="29" r="5.1" fill="#070c16" />
+
+    {/* Cast Shadow of Articulated Toggle Bat (shifts realistically up/down with lever!) */}
+    <ellipse
+      cx="24"
+      cy={active ? 22.5 : 36.5}
+      rx="4.8"
+      ry="6.6"
+      fill="rgba(3,7,14,0.48)"
+      style={{ transition: 'cy 185ms cubic-bezier(0.22, 1.22, 0.36, 1)' }}
+    />
+
+    {/* 3D Mirror-Chrome Tapered Toggle Bat Lever (physically pitches UP when active, DOWN when idle!) */}
+    <g
+      style={{
+        transformOrigin: '24px 29px',
+        transform: active ? 'translateY(-6.5px) scaleY(1)' : 'translateY(6.5px) scaleY(-1)',
+        transition: 'transform 185ms cubic-bezier(0.22, 1.24, 0.36, 1)',
+      }}
+    >
+      {/* Champagne pivot neck collar */}
+      <rect x="21.4" y="25.2" width="5.2" height="4.4" rx="1.2" fill={`url(#${idPrefix}-champagne)`} stroke="#1c1811" strokeWidth="0.7" />
+      {/* Mirror-chrome tapered cylindrical shaft */}
+      <path
+        d="M21.4,26.2 L19.2,13.6 C19.2,10.2 28.8,10.2 28.8,13.6 L26.6,26.2 Z"
+        fill={`url(#${idPrefix}-bat)`}
+        stroke="#131e2e"
+        strokeWidth="0.9"
+      />
+      {/* Sculpted spherical chrome bat tip dome */}
+      <circle cx="24" cy="13.2" r="4.7" fill={`url(#${idPrefix}-tip)`} stroke="#162234" strokeWidth="0.75" />
+      {/* Fixed specular glint on dome */}
+      <ellipse cx="22.4" cy="11.8" rx="1.7" ry="1.2" fill="rgba(255,255,255,0.9)" />
+    </g>
+  </svg>
+);
+
+export const VerticalTogglePair: React.FC<VerticalTogglePairProps> = ({
+  soloLabel,
+  partyLabel,
+  isParty,
+  onSelect,
+}) => {
+  const renderToggle = (label: string, active: boolean, onClick: () => void, idPrefix: string) => (
+    <button
+      type="button"
+      onClick={onClick}
+      className="flex flex-col items-center gap-0 cursor-pointer group select-none"
+      title={label}
+      aria-pressed={active}
+    >
+      <span className="text-[10px] sm:text-[10.5px] font-black tracking-tight text-[#111c2d] leading-none drop-shadow-[0_1px_0_rgba(255,255,255,0.55)]">
+        {label}
+      </span>
+      <SculptedChromeToggleSvg active={active} idPrefix={idPrefix} />
+    </button>
+  );
+
+  return (
+    <div className="flex items-center gap-1 sm:gap-1.5 px-0.5 shrink-0">
+      {renderToggle(soloLabel, !isParty, () => onSelect(false), 'tog-solo')}
+      {renderToggle(partyLabel, isParty, () => onSelect(true), 'tog-party')}
+    </div>
+  );
+};
+
+/* ---------- 2. Sculpted 3D CNC Aluminum + Champagne Index Linear Slot Fader (Original / All / Cover) ---------- */
+interface HorizontalSlotSliderProps {
+  leftLabel: string;
+  midLabel: string;
+  rightLabel: string;
+  value: 'original' | 'all' | 'cover';
+  onChange: (val: 'original' | 'all' | 'cover') => void;
+}
+
+export const HorizontalSlotSlider: React.FC<HorizontalSlotSliderProps> = ({
+  leftLabel,
+  midLabel,
+  rightLabel,
+  value,
+  onChange,
+}) => {
+  const posPct = value === 'original' ? 14 : value === 'all' ? 50 : 86;
+
+  return (
+    <div className="flex flex-col gap-1 w-full">
+      <div className="flex items-center justify-between text-[10px] sm:text-[10.5px] font-bold text-[#141f30] leading-none px-0.5 drop-shadow-[0_1px_0_rgba(255,255,255,0.45)]">
+        <button
+          type="button"
+          onClick={() => onChange('original')}
+          className={`cursor-pointer transition ${
+            value === 'original' ? 'text-[#052942] font-black' : 'text-[#1e2b3e] hover:text-black'
+          }`}
+        >
+          {leftLabel}
+        </button>
+        <button
+          type="button"
+          onClick={() => onChange('all')}
+          title={midLabel}
+          className={`cursor-pointer transition text-[9.5px] tracking-tight ${
+            value === 'all' ? 'text-[#1e2b3e] font-black' : 'text-[#3d4c61] opacity-70 hover:opacity-100'
+          }`}
+        >
+          {midLabel}
+        </button>
+        <button
+          type="button"
+          onClick={() => onChange('cover')}
+          className={`cursor-pointer transition ${
+            value === 'cover' ? 'text-[#1c1e52] font-black' : 'text-[#1e2b3e] hover:text-black'
+          }`}
+        >
+          {rightLabel}
+        </button>
+      </div>
+
+      <div className="relative h-7 flex items-center">
+        {/* Calibrated 9-tick engraved ruler */}
+        <div className="pointer-events-none absolute inset-x-[14%] top-0 flex justify-between items-end opacity-70">
+          {Array.from({ length: 9 }).map((_, i) => (
+            <span
+              key={i}
+              className={`w-px bg-slate-900 ${i === 0 || i === 4 || i === 8 ? 'h-[6px]' : 'h-[3.5px] opacity-65'}`}
+            />
+          ))}
+        </div>
+
+        {/* Deep CNC Machined Beveled Linear Track */}
+        <div className="w-full h-[9px] rounded-full p-[1.5px] bg-gradient-to-b from-[#0d1522] to-[#3a4a60] shadow-[inset_0_2px_4px_rgba(0,0,0,0.92),0_1px_0_rgba(255,255,255,0.68)]">
+          <div className="w-full h-full rounded-full bg-gradient-to-b from-[#050a12] via-[#0e1726] to-[#1d2a3d] shadow-[inset_0_1.5px_3px_rgba(0,0,0,0.95)]" />
+        </div>
+
+        {/* Invisible 3-Stop Detent Click Zones */}
+        <div className="absolute inset-0 grid grid-cols-3">
+          <button type="button" onClick={() => onChange('original')} aria-label={leftLabel} className="cursor-pointer" />
+          <button type="button" onClick={() => onChange('all')} aria-label={midLabel} className="cursor-pointer" />
+          <button type="button" onClick={() => onChange('cover')} aria-label={rightLabel} className="cursor-pointer" />
+        </div>
+
+        {/* Sculpted 3D Brushed-Aluminum Fader Cap with Muted Champagne Center Ridge & Cast Shadow */}
+        <div
+          style={{
+            left: `${posPct}%`,
+            transition: 'left 210ms cubic-bezier(0.22, 1.18, 0.36, 1)',
+          }}
+          className="pointer-events-none absolute -translate-x-1/2 w-[18px] h-[25px] rounded-[3.5px] bg-gradient-to-b from-[#f8fafc] via-[#c1ccd9] to-[#637286] border border-[#172233] shadow-[0_5px_8px_rgba(4,9,18,0.68),0_1px_2px_rgba(0,0,0,0.5),inset_0_1.5px_1px_rgba(255,255,255,0.98),inset_0_-2px_2px_rgba(18,28,44,0.45)] flex flex-col items-center justify-center gap-[2.5px]"
+        >
+          <span className="w-[12px] h-[1px] bg-slate-700/80 shadow-[0_1px_0_rgba(255,255,255,0.7)]" />
+          <span className="w-[12px] h-[2.5px] rounded-full bg-gradient-to-r from-[#877452] via-[#efe3c8] to-[#877452] border-[0.4px] border-[#3d3322]" />
+          <span className="w-[12px] h-[1px] bg-slate-700/80 shadow-[0_1px_0_rgba(255,255,255,0.7)]" />
+        </div>
+      </div>
+    </div>
+  );
+};
+
+/* ---------- 2B. Sculpted 3D Continuous Analog Volume Fader (Quiz Console!) ---------- */
+interface AnatomyVolumeFaderProps {
+  value: number; // 0..100
+  onChange: (val: number) => void;
+  ariaLabel?: string;
+}
+
+export const AnatomyVolumeFader: React.FC<AnatomyVolumeFaderProps> = ({
+  value,
+  onChange,
+  ariaLabel = 'Volume',
+}) => {
+  const clamped = Math.max(0, Math.min(100, value));
+  const pct = 8 + (clamped / 100) * 84;
+
+  return (
+    <div className="relative w-24 sm:w-28 h-[26px] flex items-center select-none">
+      {/* Calibrated 9-tick etched scale */}
+      <div className="pointer-events-none absolute inset-x-[8%] top-0 flex justify-between items-end opacity-65">
+        {Array.from({ length: 9 }).map((_, i) => (
+          <span
+            key={i}
+            className={`w-px bg-slate-900 ${i === 0 || i === 4 || i === 8 ? 'h-[4.5px]' : 'h-[2.5px] opacity-60'}`}
+          />
+        ))}
+      </div>
+
+      {/* Recessed Machined Slot */}
+      <div className="w-full h-[8px] mt-[3px] rounded-full p-[1px] bg-gradient-to-b from-[#0c1420] to-[#39495f] shadow-[inset_0_2px_4px_rgba(0,0,0,0.92),0_1px_0_rgba(255,255,255,0.65)]">
+        <div className="w-full h-full rounded-full bg-[#070d17] overflow-hidden">
+          <div
+            style={{ width: `${clamped}%` }}
+            className="h-full bg-gradient-to-r from-[#1aa8da] to-[#5eeeff] opacity-80"
+          />
+        </div>
+      </div>
+
+      {/* Sculpted 3D Brushed-Aluminum Volume Cap */}
+      <div
+        style={{ left: `${pct}%` }}
+        className="pointer-events-none absolute top-[5px] -translate-x-1/2 w-[15px] h-[20px] rounded-[3px] bg-gradient-to-b from-[#f8fafc] via-[#c1ccd9] to-[#637286] border border-[#172233] shadow-[0_3px_6px_rgba(4,9,18,0.65),inset_0_1px_1px_rgba(255,255,255,0.95)] flex flex-col items-center justify-center gap-[2px]"
+      >
+        <span className="w-[9px] h-[1px] bg-slate-700/80" />
+        <span className="w-[9px] h-[2px] rounded-full bg-gradient-to-r from-[#877452] via-[#efe3c8] to-[#877452]" />
+        <span className="w-[9px] h-[1px] bg-slate-700/80" />
+      </div>
+
+      <input
+        type="range"
+        min={0}
+        max={100}
+        value={clamped}
+        onChange={(e) => onChange(Number(e.target.value))}
+        aria-label={ariaLabel}
+        className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+      />
+    </div>
+  );
+};
+
+/* ---------- 3. Sculpted 3D Domed Chrome Collab Push-Button + Pinpoint LED ---------- */
+interface IntegratedCollabButtonProps {
+  label: string;
+  title?: string;
+  checked: boolean;
+  onToggle: () => void;
+}
+
+export const IntegratedCollabButton: React.FC<IntegratedCollabButtonProps> = ({
+  label,
+  title,
+  checked,
+  onToggle,
+}) => (
+  <button
+    type="button"
+    role="switch"
+    aria-checked={checked}
+    onClick={onToggle}
+    title={title || label}
+    className="flex flex-col items-center justify-center gap-1 cursor-pointer group select-none"
+  >
+    <span className="text-[10px] sm:text-[10.5px] font-bold text-[#141f30] leading-none whitespace-nowrap drop-shadow-[0_1px_0_rgba(255,255,255,0.48)]">
+      {label}
+    </span>
+    <div className="flex items-center gap-1.5">
+      <span
+        className={`w-[7.5px] h-[7.5px] rounded-full border border-slate-900 transition-all duration-200 ${
+          checked
+            ? 'bg-[#56ebff] shadow-[0_0_8px_#27c7ff,inset_0_1px_1px_#ffffff]'
+            : 'bg-slate-700/80 shadow-inner'
+        }`}
+      />
+      {/* Deep CNC Machined Socket + Tactile 3D Domed Plunger Cap */}
+      <span className="cnc-round-btn-well w-[28px] h-[28px] rounded-full p-[3px] flex items-center justify-center">
+        <span
+          className={`cnc-round-btn-cap w-full h-full rounded-full relative flex items-center justify-center ${
+            checked ? 'cnc-round-btn-cap-active' : 'group-hover:brightness-106'
+          }`}
+        >
+          {/* Specular top crescent highlight on domed chrome cap */}
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute top-[2px] inset-x-[4px] h-[42%] rounded-full bg-gradient-to-b from-white/75 to-transparent"
+          />
+        </span>
+      </span>
+    </div>
+  </button>
+);
+
+/* ---------- 4. Studio-Lit Fixed-Light 3D 36-Tooth Knurled Metallic Rotary Knob (Zero Rotating Glare!) ---------- */
+interface PrecisionRotaryKnobProps {
+  label: string;
+  options: { value: string; label: string; shortLabel?: string }[];
+  value: string;
+  onChange: (val: string) => void;
+  startAngle?: number;
+}
+
+export const PrecisionRotaryKnob: React.FC<PrecisionRotaryKnobProps> = ({
+  label,
+  options,
+  value,
+  onChange,
+  startAngle = -115,
+}) => {
+  const idx = Math.max(
+    0,
+    options.findIndex((o) => o.value === value)
+  );
+  const count = Math.max(1, options.length);
+  const span = Math.min(230, Math.max(120, (count - 1) * 45));
+  const angle = count === 1 ? 0 : startAngle + (idx / (count - 1)) * span;
+  const activeOption = options[idx];
+  const activeDisplay = activeOption?.shortLabel || activeOption?.label || '';
+
+  const handleTwist = () => {
+    onChange(options[(idx + 1) % count].value);
+  };
+
+  const uid = React.useId().replace(/:/g, '');
+
+  return (
+    <div className="flex flex-col items-center gap-[2.5px] min-w-0">
+      <div className="relative w-[54px] h-[54px] sm:w-[56px] sm:h-[56px] flex items-center justify-center shrink-0">
+        {/* Calibrated 13-tick radial detent scale */}
+        <svg viewBox="0 0 68 68" className="absolute inset-0 w-full h-full pointer-events-none">
+          {Array.from({ length: 13 }).map((_, i) => {
+            const deg = -135 + (i / 12) * 270;
+            const rad = ((deg - 90) * Math.PI) / 180;
+            const isMajor = i === 0 || i === 6 || i === 12;
+            const isNearActive = Math.abs(deg - angle) < 16;
+            const x1 = 34 + Math.cos(rad) * (isMajor ? 26.2 : 27.4);
+            const y1 = 34 + Math.sin(rad) * (isMajor ? 26.2 : 27.4);
+            const x2 = 34 + Math.cos(rad) * 32.2;
+            const y2 = 34 + Math.sin(rad) * 32.2;
+            return (
+              <line
+                key={i}
+                x1={x1}
+                y1={y1}
+                x2={x2}
+                y2={y2}
+                stroke={isNearActive ? '#0284c7' : isMajor ? '#0f172a' : '#2f3d50'}
+                strokeWidth={isNearActive ? 2.2 : isMajor ? 1.7 : 1.1}
+                strokeLinecap="round"
+              />
+            );
+          })}
+        </svg>
+
+        {/* Sculpted Studio-Lit 3D Metallic Knurled Drum (Rotating knurls + FIXED world studio lighting!) */}
+        <button
+          type="button"
+          onClick={handleTwist}
+          title={`${label}: ${activeOption?.label || ''}`}
+          className="relative w-[42px] h-[42px] sm:w-[44px] sm:h-[44px] rounded-full flex items-center justify-center cursor-pointer active:scale-95 transition-transform duration-100"
+        >
+          <svg viewBox="0 0 64 64" className="w-full h-full overflow-visible" aria-hidden="true">
+            <defs>
+              {/* Fixed-light metallic drum body gradient */}
+              <linearGradient id={`kn-rim-${uid}`} x1="20%" y1="0%" x2="80%" y2="100%">
+                <stop offset="0%" stopColor="#d8e3f0" />
+                <stop offset="28%" stopColor="#4c5c72" />
+                <stop offset="70%" stopColor="#17202e" />
+                <stop offset="100%" stopColor="#090e17" />
+              </linearGradient>
+              {/* Fixed-light muted champagne chamfer bevel */}
+              <linearGradient id={`kn-ch-${uid}`} x1="25%" y1="0%" x2="75%" y2="100%">
+                <stop offset="0%" stopColor="#f3e9d2" />
+                <stop offset="45%" stopColor="#b8a47e" />
+                <stop offset="100%" stopColor="#4f432e" />
+              </linearGradient>
+              {/* Fixed-light brushed gunmetal-steel top face */}
+              <radialGradient id={`kn-cap-${uid}`} cx="38%" cy="28%" r="72%">
+                <stop offset="0%" stopColor="#72849c" />
+                <stop offset="38%" stopColor="#324156" />
+                <stop offset="78%" stopColor="#192333" />
+                <stop offset="100%" stopColor="#0d141f" />
+              </radialGradient>
+              {/* Fixed overhead studio crescent glare (NEVER rotates!) */}
+              <linearGradient id={`kn-sheen-${uid}`} x1="0%" y1="0%" x2="0%" y2="100%">
+                <stop offset="0%" stopColor="rgba(255,255,255,0.52)" />
+                <stop offset="42%" stopColor="rgba(255,255,255,0.06)" />
+                <stop offset="100%" stopColor="rgba(0,0,0,0.42)" />
+              </linearGradient>
+            </defs>
+
+            {/* 1. Stationary Deep Directional Cast Shadow */}
+            <ellipse cx="32" cy="36.5" rx="26.5" ry="25.5" fill="rgba(4,9,18,0.68)" />
+
+            {/* 2. Stationary Machined Base Collar Ring */}
+            <circle cx="32" cy="32" r="28" fill="#182334" stroke="rgba(255,255,255,0.45)" strokeWidth="1" />
+
+            {/* 3. ROTATING 36-Tooth Knurled Rim & Pointer Indicator (physically turns!) */}
+            <g
+              style={{
+                transformOrigin: '32px 32px',
+                transform: `rotate(${angle}deg)`,
+                transition: 'transform 220ms cubic-bezier(0.22, 1.18, 0.36, 1)',
+              }}
+            >
+              <circle cx="32" cy="32" r="26.2" fill={`url(#kn-rim-${uid})`} stroke="#0a1019" strokeWidth="1" />
+              {Array.from({ length: 36 }).map((_, t) => {
+                const a = (t * 10 * Math.PI) / 180;
+                const x1 = 32 + Math.cos(a) * 21.8;
+                const y1 = 32 + Math.sin(a) * 21.8;
+                const x2 = 32 + Math.cos(a) * 26.0;
+                const y2 = 32 + Math.sin(a) * 26.0;
+                return (
+                  <line
+                    key={t}
+                    x1={x1}
+                    y1={y1}
+                    x2={x2}
+                    y2={y2}
+                    stroke={t % 2 === 0 ? 'rgba(235,245,255,0.42)' : 'rgba(5,9,16,0.75)'}
+                    strokeWidth="1.25"
+                  />
+                );
+              })}
+            </g>
+
+            {/* 4. FIXED-LIGHT Muted Champagne Chamfer Ring + Brushed Gunmetal Cap (overhead light stays locked!) */}
+            <circle cx="32" cy="32" r="21.6" fill={`url(#kn-ch-${uid})`} stroke="#141c28" strokeWidth="0.9" />
+            <circle cx="32" cy="32" r="19.2" fill={`url(#kn-cap-${uid})`} stroke="rgba(255,255,255,0.22)" strokeWidth="0.8" />
+            {/* Concentric micro-lathe turned rings on top cap */}
+            <circle cx="32" cy="32" r="14.5" fill="none" stroke="rgba(255,255,255,0.12)" strokeWidth="0.7" />
+            <circle cx="32" cy="32" r="9.5" fill="none" stroke="rgba(0,0,0,0.28)" strokeWidth="0.7" />
+            <circle cx="32" cy="32" r="19.0" fill={`url(#kn-sheen-${uid})`} />
+
+            {/* 5. ROTATING Engraved Luminous White Pointer Bar */}
+            <g
+              style={{
+                transformOrigin: '32px 32px',
+                transform: `rotate(${angle}deg)`,
+                transition: 'transform 220ms cubic-bezier(0.22, 1.18, 0.36, 1)',
+              }}
+            >
+              <rect
+                x="30.2"
+                y="14.2"
+                width="3.6"
+                height="11.5"
+                rx="1.5"
+                fill="#f8fafc"
+                stroke="#09111d"
+                strokeWidth="0.85"
+              />
+            </g>
+          </svg>
+        </button>
+      </div>
+
+      {/* Riveted Aluminum Nameplate */}
+      <div className="knob-nameplate w-full max-w-[68px] h-[16px] rounded-[3px] flex items-center justify-between px-1">
+        <span className="w-[2.5px] h-[2.5px] rounded-full bg-slate-800/80 shadow-[0_0.5px_0_rgba(255,255,255,0.65)] shrink-0" />
+        <span className="text-[9.5px] sm:text-[10px] font-black text-[#121d2e] leading-none tracking-tight truncate">
+          {label}
+        </span>
+        <span className="w-[2.5px] h-[2.5px] rounded-full bg-slate-800/80 shadow-[0_0.5px_0_rgba(255,255,255,0.65)] shrink-0" />
+      </div>
+
+      {/* Dark Micro-LED Readout + Native Select Overlay */}
+      <div className="relative w-full max-w-[68px] h-[14px] rounded-[3px] bg-[#141e2f] border border-slate-700/90 shadow-[inset_0_1px_3px_rgba(0,0,0,0.88),0_1px_0_rgba(255,255,255,0.48)] flex items-center justify-center">
+        <span className="text-[8.5px] font-bold text-[#8eeaff] tracking-tight leading-none whitespace-nowrap px-0.5">
+          {activeDisplay}
+        </span>
+        <select
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          aria-label={label}
+          className="absolute inset-0 opacity-0 cursor-pointer w-full h-full"
+        >
+          {options.map((o) => (
+            <option key={o.value} value={o.value} className="bg-slate-900 text-white">
+              {o.label}
+            </option>
+          ))}
+        </select>
+      </div>
+    </div>
+  );
+};

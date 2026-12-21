@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 326 76" width="326" height="76">
+  <title>Who's COVER? — Official COVER-Fused Stacked Brand Lockup</title>
+  <defs>
+    <!-- Official COVER Corp 3D Cyan Ribbon Gradient (verbatim from cover-logo.svg) -->
+    <linearGradient id="cover-ribbon-grad" x1="0.703" y1="0.113" x2="-0.017" y2="0.879" gradientUnits="objectBoundingBox">
+      <stop offset="0" stop-color="#c6f4ff"/>
+      <stop offset="0.32" stop-color="#5ddbec"/>
+      <stop offset="0.64" stop-color="#3bc8f0"/>
+      <stop offset="1" stop-color="#279ee6"/>
+    </linearGradient>
+    <!-- Dual-Brand hololive Cyan -> HOLOSTARS Indigo Gradient -->
+    <linearGradient id="dual-brand-grad" x1="0.08" y1="0.08" x2="0.92" y2="0.92">
+      <stop offset="0" stop-color="#52e7ff"/>
+      <stop offset="0.52" stop-color="#27c7ff"/>
+      <stop offset="1" stop-color="#6b80ff"/>
+    </linearGradient>
+    <linearGradient id="whos-grad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#7ceaff"/>
+      <stop offset="0.55" stop-color="#daf6ff"/>
+      <stop offset="1" stop-color="#a8bcff"/>
+    </linearGradient>
+    <linearGradient id="cover-text-grad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="0.78" stop-color="#eef6ff"/>
+      <stop offset="1" stop-color="#cfe3f8"/>
+    </linearGradient>
+    <filter id="neon-soft" x="-15%" y="-25%" width="130%" height="150%">
+      <feDropShadow dx="0" dy="0" stdDeviation="2.5" flood-color="#27c7ff" flood-opacity="0.44"/>
+    </filter>
+    <filter id="disc-glow" x="-18%" y="-18%" width="136%" height="136%">
+      <feDropShadow dx="0" dy="0" stdDeviation="3.2" flood-color="#27c7ff" flood-opacity="0.40"/>
+    </filter>
+  </defs>
+
+  <!-- LEFT: 45 RPM Matte-Obsidian Vinyl Disc fusing Official COVER 3D Ribbon Play-Triangle -->
+  <g transform="translate(4, 5)" filter="url(#disc-glow)">
+    <circle cx="33" cy="33" r="32" fill="#3d567a"/>
+    <circle cx="33" cy="33" r="30" fill="#070d17"/>
+    <!-- Flat-cut 45 deg & 75 deg vinyl specular sheen wedges -->
+    <path fill="#18273e" d="M 33 33 L 11.79 11.79 A 30 30 0 0 1 25.24 4.02 Z"/>
+    <path fill="#18273e" d="M 33 33 L 54.21 54.21 A 30 30 0 0 1 40.76 61.98 Z"/>
+    <!-- Concentric vinyl groove highlight arcs -->
+    <path fill="#31496e" d="M 13.8 23.5 A 21.4 21.4 0 0 1 23.5 13.8 L 24.3 15.2 A 19.8 19.8 0 0 0 15.2 24.3 Z"/>
+    <path fill="#31496e" d="M 52.2 42.5 A 21.4 21.4 0 0 1 42.5 52.2 L 41.7 50.8 A 19.8 19.8 0 0 0 50.8 41.7 Z"/>
+    <!-- Recessed label channel + crisp dark-navy core backing -->
+    <circle cx="33" cy="33" r="18.2" fill="#0b1526"/>
+    <!-- Official COVER Corp 3D Multi-Gradient Ribbon Play-Triangle (exact verbatim geometry!) -->
+    <g transform="translate(19.2, 17.8) scale(0.71)" style="isolation: isolate">
+      <path d="M42.06,15.486,9.38.522A5.657,5.657,0,0,0,3.96.914L2.588,1.8A5.657,5.657,0,0,0,0,6.549V35.925a5.657,5.657,0,0,0,2.585,4.751l1.66,1.077a5.657,5.657,0,0,0,5.511.354L42.121,26.635a5.657,5.657,0,0,0,3.216-4.966l.023-.905A5.657,5.657,0,0,0,42.06,15.486ZM7.337,36.676l-1.4-.905V5.48L39.992,21.071Z" fill="url(#cover-ribbon-grad)"/>
+      <path d="M50.4,15.486,17.716.522A5.657,5.657,0,0,0,12.3.914L10.925,1.8A5.657,5.657,0,0,0,9.4,3.247L53.363,23.378a5.646,5.646,0,0,0,.309-1.709l.023-.905a5.657,5.657,0,0,0-3.3-5.278Z" transform="translate(-8.337 0)" fill="#485af7" style="mix-blend-mode: color-burn; isolation: isolate"/>
+    </g>
+  </g>
+
+  <!-- RIGHT TOP: Pure Geometric Vector "Who's" (ZERO <text> — 100% OS-independent crispness!) -->
+  <g transform="translate(82, 7)" filter="url(#neon-soft)">
+    <g fill="url(#whos-grad)">
+      <!-- W -->
+      <path d="M 0 0.8 L 3.3 0.8 L 6.6 15.2 L 10.8 0.8 L 13.8 0.8 L 18.0 15.2 L 21.3 0.8 L 24.6 0.8 L 19.7 20.4 L 16.5 20.4 L 12.3 6.2 L 8.1 20.4 L 4.9 20.4 Z"/>
+      <!-- h -->
+      <path d="M 29.0 0.4 L 32.1 0.4 L 32.1 8.8 C 33.2 7.2 35.0 6.3 37.1 6.3 C 40.7 6.3 43.0 8.7 43.0 12.6 L 43.0 20.4 L 39.9 20.4 L 39.9 13.0 C 39.9 10.4 38.5 9.0 36.2 9.0 C 33.8 9.0 32.1 10.6 32.1 13.3 L 32.1 20.4 L 29.0 20.4 Z"/>
+      <!-- o (geometric ring echoing official COVER 'O') -->
+      <path fill-rule="evenodd" d="M 54.4 6.3 C 58.6 6.3 61.8 9.4 61.8 13.5 C 61.8 17.6 58.6 20.7 54.4 20.7 C 50.2 20.7 47.0 17.6 47.0 13.5 C 47.0 9.4 50.2 6.3 54.4 6.3 Z M 54.4 9.0 C 51.9 9.0 50.1 10.9 50.1 13.5 C 50.1 16.1 51.9 18.0 54.4 18.0 C 56.9 18.0 58.7 16.1 58.7 13.5 C 58.7 10.9 56.9 9.0 54.4 9.0 Z"/>
+      <!-- ’ (clean curved apostrophe) -->
+      <path d="M 66.8 0.8 C 68.2 0.8 69.2 1.8 69.2 3.3 C 69.2 5.6 67.8 7.4 65.7 8.4 L 64.7 6.7 C 66.0 6.0 66.7 5.0 66.8 3.9 C 65.8 3.7 65.1 3.0 65.1 2.2 C 65.1 1.3 65.9 0.8 66.8 0.8 Z"/>
+      <!-- s -->
+      <path d="M 78.6 6.3 C 81.4 6.3 83.4 7.5 84.3 9.4 L 81.7 10.6 C 81.1 9.4 80.0 8.8 78.5 8.8 C 76.9 8.8 75.8 9.5 75.8 10.5 C 75.8 11.4 76.6 11.9 78.7 12.3 L 80.3 12.6 C 83.2 13.2 84.8 14.5 84.8 16.7 C 84.8 19.3 82.3 20.7 78.8 20.7 C 75.5 20.7 73.3 19.3 72.4 17.2 L 75.1 15.9 C 75.8 17.3 77.1 18.1 78.9 18.1 C 80.7 18.1 81.8 17.5 81.8 16.5 C 81.8 15.6 81.0 15.1 79.0 14.7 L 77.4 14.4 C 74.4 13.8 72.9 12.6 72.9 10.5 C 72.9 8.0 75.3 6.3 78.6 6.3 Z"/>
+    </g>
+    <!-- Clean breathing space + luminous gradient horizon bar aligning cleanly to right edge of '?' -->
+    <rect x="96" y="12.5" width="131" height="2.2" rx="1.1" fill="url(#dual-brand-grad)" opacity="0.65"/>
+    <circle cx="232" cy="13.6" r="2.6" fill="#6ee7ff"/>
+  </g>
+
+  <!-- RIGHT BOTTOM: EXACT OFFICIAL COVER CORP VECTOR LETTERFORMS (C O V E R) + MATCHING GEOMETRIC '?' -->
+  <g transform="translate(82, 35)" filter="url(#neon-soft)">
+    <!-- Official C O V E R paths scaled 1.38x so cap height is 33.5px — bold, crisp & unmistakable! -->
+    <g transform="translate(-87.7, -12.8) scale(1.38)" fill="url(#cover-text-grad)">
+      <!-- C -->
+      <path d="M556.481,101.422a8.72,8.72,0,0,1-16-4.788,8.691,8.691,0,0,1,15.7-5.225l3.108-1.485a12.078,12.078,0,1,0,.3,12.922Z" transform="translate(-476.355 -74.941)"/>
+      <!-- O -->
+      <path d="M836.226,84.5a12.147,12.147,0,1,1-12.068,12.134A12.079,12.079,0,0,1,836.226,84.5Zm0,20.841a8.742,8.742,0,1,0-8.711-8.711A8.738,8.738,0,0,0,836.226,105.341Z" transform="translate(-730.92 -74.941)"/>
+      <!-- V -->
+      <path d="M1131.588,87.47H1129.2a.618.618,0,0,0-.566.37l-7.4,16.639h-.2l-7.4-16.639a.657.657,0,0,0-.566-.37h-2.387a.594.594,0,0,0-.571.874l10.253,22.626c0,.011.016.021.022.033h1.433c.007-.011.017-.021.023-.033l10.32-22.626A.6.6,0,0,0,1131.588,87.47Z" transform="translate(-984.466 -77.576)"/>
+      <!-- E -->
+      <path d="M1407.558,90.63a.638.638,0,0,0,.639-.639V88.109a.638.638,0,0,0-.639-.639h-13.45a.637.637,0,0,0-.638.639v22.253a.637.637,0,0,0,.638.638h13.45a.638.638,0,0,0,.639-.638v-1.85a.638.638,0,0,0-.639-.638H1397v-7.221h8.908a.639.639,0,0,0,.639-.639V98.126a.662.662,0,0,0-.639-.638H1397V90.63Z" transform="translate(-1235.826 -77.576)"/>
+      <!-- R -->
+      <path d="M1632.36,88.109a.637.637,0,0,1,.638-.639h9.143a7.252,7.252,0,0,1,7.327,7.194,7.459,7.459,0,0,1-4.978,6.823l4.606,8.539a.636.636,0,0,1-.573.974h-2.618a.622.622,0,0,1-.539-.3l-4.47-8.908h-5.072v8.572a.661.661,0,0,1-.638.638H1633a.637.637,0,0,1-.638-.638Zm9.512,10.789a4.175,4.175,0,0,0,4.1-4.168,4.12,4.12,0,0,0-4.1-4h-5.983V98.9Z" transform="translate(-1447.69 -77.576)"/>
+    </g>
+
+    <!-- Custom-Matched Geometric '?' engineered to EXACT 4.7px stroke weight & 33.5px cap height of official COVER! -->
+    <g transform="translate(206, 0)" fill="url(#dual-brand-grad)">
+      <path d="M 3.2 9.4 C 3.8 3.6 8.4 0.3 14.5 0.3 C 20.9 0.3 25.4 4.1 25.4 9.6 C 25.4 13.7 23.2 16.4 19.1 18.6 C 16.5 20.0 15.6 21.1 15.6 23.6 L 15.6 24.4 L 10.9 24.4 L 10.9 23.3 C 10.9 19.3 12.6 17.2 16.0 15.3 C 18.8 13.7 20.4 12.1 20.4 9.7 C 20.4 6.6 18.1 4.7 14.4 4.7 C 10.9 4.7 8.4 6.7 7.9 10.0 Z"/>
+      <circle cx="13.25" cy="30.9" r="3.1"/>
+    </g>
+  </g>
+</svg>

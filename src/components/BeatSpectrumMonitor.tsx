@@ -1,0 +1,210 @@
+/*
+ * Beat-Synced 60fps HiDPI Canvas LED Spectrum Equalizer Monitor (附圖2!)
+ * Runs the EXACT same musical beat clock & kick/snare/sub-band envelope as AudioReactiveArch's left/right VU columns
+ * so the upper-right equalizer pulses in locked rhythmic unison with both neon arch pilasters!
+ *
+ * Keeps a SINGLE persistent <canvas> mounted across song/null transitions so the 60fps rAF loop
+ * never detaches when catalog loads or switches between Quiz guessing (mystery) and revealed tracks.
+ */
+
+import React, { useEffect, useRef } from 'react';
+import { ExternalLink } from 'lucide-react';
+import type { CoverSong } from '../types';
+
+interface BeatSpectrumMonitorProps {
+  song: CoverSong | null;
+  isPlaying: boolean;
+  youtubeLabel: string;
+}
+
+const BAND_COUNT = 28;
+const SEGMENTS = 10;
+
+export const BeatSpectrumMonitor: React.FC<BeatSpectrumMonitorProps> = ({
+  song,
+  isPlaying,
+  youtubeLabel,
+}) => {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const playingRef = useRef(isPlaying);
+  playingRef.current = isPlaying;
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    let w = canvas.clientWidth || 320;
+    let h = canvas.clientHeight || 34;
+    let dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+    const resize = () => {
+      if (!canvas) return;
+      w = Math.max(100, canvas.clientWidth || 320);
+      h = Math.max(24, canvas.clientHeight || 34);
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+    };
+    resize();
+    const ro = new ResizeObserver(resize);
+    ro.observe(canvas);
+
+    const levels = new Float32Array(BAND_COUNT).fill(0.18);
+    const peaks = new Float32Array(BAND_COUNT).fill(0.28);
+    let rafId = 0;
+    let lastTs = performance.now();
+
+    const draw = (now: number) => {
+      rafId = requestAnimationFrame(draw);
+      const dt = Math.min((now - lastTs) / 1000, 0.05);
+      lastTs = now;
+
+      const playing = playingRef.current;
+      // Shared wall-clock phase (identical 128 BPM groove as AudioReactiveArch!)
+      const clock = now / 1000;
+      const beatPhase = (clock * (128 / 60)) % 1;
+      const kick = Math.pow(Math.max(0, 1 - beatPhase * 2.8), 2.1);
+      const snarePhase = (clock * (128 / 60) + 0.5) % 1;
+      const snare = Math.pow(Math.max(0, 1 - snarePhase * 3.4), 2.3);
+      const hihatPhase = (clock * (256 / 60)) % 1;
+      const hihat = Math.pow(Math.max(0, 1 - hihatPhase * 4.5), 2.0);
+
+      ctx.save();
+      ctx.scale(dpr, dpr);
+      ctx.clearRect(0, 0, w, h);
+
+      const padX = 3;
+      const padY = 2;
+      const usableW = Math.max(10, w - padX * 2);
+      const usableH = Math.max(10, h - padY * 2);
+      const colStep = usableW / BAND_COUNT;
+      const colW = Math.max(3.5, colStep - 2.6);
+      const segStep = usableH / SEGMENTS;
+      const segH = Math.max(1.6, segStep - 1.25);
+
+      for (let i = 0; i < BAND_COUNT; i++) {
+        const norm = i / (BAND_COUNT - 1); // 0 (left Cyan) -> 1 (right Indigo)
+        const centerShape = 1 - Math.abs(norm - 0.5) * 0.45;
+        const bassWeight = Math.exp(-Math.pow((norm - 0.16) / 0.24, 2));
+        const midWeight = Math.exp(-Math.pow((norm - 0.5) / 0.25, 2));
+        const highWeight = Math.exp(-Math.pow((norm - 0.82) / 0.24, 2));
+
+        const harmonic =
+          0.5 +
+          0.5 *
+            Math.sin(clock * (4.1 + (i % 5) * 0.9) + i * 0.62) *
+            Math.cos(clock * (2.3 + (i % 3) * 0.7) - i * 0.35);
+
+        const target = playing
+          ? Math.min(
+              1,
+              0.18 +
+                kick * 0.66 * (bassWeight + 0.36 * centerShape) +
+                snare * 0.56 * (midWeight + 0.25) +
+                hihat * 0.44 * highWeight +
+                harmonic * 0.28 * centerShape
+            )
+          : 0.14 + 0.08 * (0.5 + 0.5 * Math.sin(clock * 1.4 + i * 0.35));
+
+        const rate = target > levels[i] ? 0.46 : 0.14;
+        levels[i] += (target - levels[i]) * rate;
+        peaks[i] = Math.max(levels[i], peaks[i] - dt * 0.46);
+
+        const litSegs = Math.max(1, Math.round(levels[i] * SEGMENTS));
+        const peakSeg = Math.min(SEGMENTS - 1, Math.floor(peaks[i] * SEGMENTS));
+        const x = padX + i * colStep + (colStep - colW) / 2;
+
+        // Smooth Cyan (#27C7FF) -> Indigo (#5B7AFF) horizontal gradient matching both neon arch pilasters!
+        const rBase = Math.round(39 + norm * (96 - 39));
+        const gBase = Math.round(212 + norm * (132 - 212));
+        const bBase = 255;
+
+        for (let s = 0; s < SEGMENTS; s++) {
+          const y = h - padY - (s + 1) * segStep + 0.6;
+          const isLit = s < litSegs;
+          const isPeak = playing && s === peakSeg && peaks[i] > 0.22;
+
+          if (isLit || isPeak) {
+            const topRatio = s / (SEGMENTS - 1);
+            ctx.fillStyle = isPeak
+              ? '#ffffff'
+              : topRatio > 0.75
+                ? `rgb(${Math.min(255, rBase + 110)}, ${Math.min(255, gBase + 75)}, 255)`
+                : `rgb(${rBase}, ${gBase}, ${bBase})`;
+            if (isPeak || (playing && s === litSegs - 1)) {
+              ctx.shadowColor = `rgba(${rBase}, ${gBase}, 255, 0.95)`;
+              ctx.shadowBlur = isPeak ? 8 : 5;
+            } else {
+              ctx.shadowBlur = 0;
+            }
+            ctx.beginPath();
+            ctx.roundRect(x, y, colW, segH, 0.9);
+            ctx.fill();
+          } else {
+            ctx.shadowBlur = 0;
+            ctx.fillStyle = `rgba(${rBase}, ${gBase}, 255, 0.16)`;
+            ctx.beginPath();
+            ctx.roundRect(x, y, colW, segH, 0.9);
+            ctx.fill();
+          }
+        }
+      }
+      ctx.restore();
+    };
+
+    rafId = requestAnimationFrame(draw);
+    return () => {
+      cancelAnimationFrame(rafId);
+      ro.disconnect();
+    };
+  }, []);
+
+  return (
+    <div className="ai-glass-monitor rounded-[9px] p-2 relative">
+      <div
+        className={`relative flex flex-col justify-between gap-1 rounded-[6px] bg-slate-950/65 border px-2.5 py-1.5 transition group ${
+          song
+            ? 'border-sky-400/30 hover:border-sky-300/80'
+            : 'border-slate-700/50 opacity-90'
+        }`}
+      >
+        {/* Persistent full-width 60fps LED spectrum canvas (NEVER unmounts on song load/switch!) */}
+        <canvas ref={canvasRef} className="w-full h-[34px] block" aria-hidden="true" />
+
+        {/* Bottom metadata (Branch · Gen | Artist · Year) & YouTube MV link bar */}
+        <div className="flex items-center justify-between gap-2 text-[11px] font-black leading-none pt-1 border-t border-sky-400/20">
+          <div className="flex items-center gap-1.5 min-w-0 truncate">
+            <span className="text-[9.5px] font-mono tracking-wider text-sky-300/85 uppercase shrink-0">
+              {song ? `${song.branch} · ${song.gen}` : 'AUDIO SPECTRUM'}
+            </span>
+            {song && (
+              <>
+                <span aria-hidden="true" className="text-slate-600 text-[9.5px] shrink-0">|</span>
+                <span className="text-[10.5px] font-extrabold text-[#e8f2fc] truncate">
+                  {song.displayTalent || song.talent} · {song.year}
+                </span>
+              </>
+            )}
+          </div>
+          {song ? (
+            <a
+              href={`https://www.youtube.com/watch?v=${song.id}`}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1 shrink-0 text-[#d8f1ff] hover:text-white after:content-[''] after:absolute after:inset-0"
+            >
+              {youtubeLabel}
+              <ExternalLink className="w-3 h-3 text-sky-300 shrink-0" />
+            </a>
+          ) : (
+            <span className="inline-flex items-center gap-1 shrink-0 text-slate-400">
+              {youtubeLabel}
+            </span>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};

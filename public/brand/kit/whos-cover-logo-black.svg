@@ -1,0 +1,30 @@
+<svg fill="#000000" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256"><title>Who&#x27;s COVER?</title>
+  
+  <defs>
+    <linearGradient id="cover-label" x1="0.14" y1="0.16" x2="0.86" y2="0.86">
+      <stop offset="0" stop-color="#000000"/>
+      <stop offset="1" stop-color="#000000"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Pure Geometric Matte-Obsidian 45 RPM Vinyl Disc with Crisp Flat-Cut Rim (Zero Strokes!) -->
+  <circle cx="128" cy="128" r="120" fill="#000000"/>
+  <circle cx="128" cy="128" r="113" fill="#000000"/>
+
+  <!-- Minimal Flat-Cut Dual Diagonal Specular Sheen Wedges (Exact 45 deg & 75 deg Angles!) -->
+  <path fill="#000000" d="M 128 128 L 48.1 48.1 A 113 113 0 0 1 98.75 18.85 Z"/>
+  <path fill="#000000" d="M 128 128 L 207.9 207.9 A 113 113 0 0 1 157.25 237.15 Z"/>
+
+  <!-- Optical Flat-Cut Inner Groove Accent Ring Segments (Filled Paths, Zero Strokes) -->
+  <path fill="#000000" d="M 55.6 92.2 A 80.5 80.5 0 0 1 92.2 55.6 L 94.8 60.5 A 75 75 0 0 0 60.5 94.8 Z"/>
+  <path fill="#000000" d="M 200.4 163.8 A 80.5 80.5 0 0 1 163.8 200.4 L 161.2 195.5 A 75 75 0 0 0 195.5 161.2 Z"/>
+
+  <!-- Recessed Label Channel Ring & Bold Dual-Brand Center Label -->
+  <circle cx="128" cy="128" r="65" fill="#000000"/>
+  <circle cx="128" cy="128" r="57" fill="url(#cover-label)"/>
+
+  <!-- Official COVER Corp Hollow Prism Play-Triangle Mark (Optically Balanced!) -->
+  <g transform="translate(96, 94.5) scale(1.62)">
+    <path fill="#000000" d="M42.06,15.486,9.38.522A5.657,5.657,0,0,0,3.96.914L2.588,1.8A5.657,5.657,0,0,0,0,6.549V35.925a5.657,5.657,0,0,0,2.585,4.751l1.66,1.077a5.657,5.657,0,0,0,5.511.354L42.121,26.635a5.657,5.657,0,0,0,3.216-4.966l.023-.905A5.657,5.657,0,0,0,42.06,15.486ZM7.337,36.676l-1.4-.905V5.48L39.992,21.071Z"/>
+  </g>
+</svg>

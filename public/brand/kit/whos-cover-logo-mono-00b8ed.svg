@@ -1,0 +1,80 @@
+<svg fill="#00b8ed" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256"><title>Who&#x27;s COVER?</title>
+  
+  <defs>
+    <linearGradient id="tube-left" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#00b8ed"/>
+      <stop offset="0.5" stop-color="#00b8ed"/>
+      <stop offset="1" stop-color="#00b8ed"/>
+    </linearGradient>
+    <linearGradient id="tube-right" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#00b8ed"/>
+      <stop offset="0.5" stop-color="#00b8ed"/>
+      <stop offset="1" stop-color="#00b8ed"/>
+    </linearGradient>
+    <linearGradient id="chrome" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#00b8ed"/>
+      <stop offset="0.5" stop-color="#00b8ed"/>
+      <stop offset="1" stop-color="#00b8ed"/>
+    </linearGradient>
+    <linearGradient id="cover-prism" x1="0.7" y1="0.1" x2="0" y2="0.9">
+      <stop offset="0" stop-color="#00b8ed"/>
+      <stop offset="0.35" stop-color="#00b8ed"/>
+      <stop offset="0.65" stop-color="#00b8ed"/>
+      <stop offset="1" stop-color="#00b8ed"/>
+    </linearGradient>
+    <linearGradient id="vinyl-center" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#00b8ed"/>
+      <stop offset="1" stop-color="#00b8ed"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Main Navy Jukebox Cabinet Silhouette -->
+  <path fill="#00b8ed" d="M 128 24 C 66 24 32 62 32 120 V 230 A 10 10 0 0 0 42 240 H 214 A 10 10 0 0 0 224 230 V 120 C 224 62 190 24 128 24 Z"/>
+
+  <!-- Left Half Neon Tube (hololive cyan) -->
+  <path fill="none" stroke="url(#tube-left)" stroke-width="16" stroke-linecap="butt" d="M 52 224 V 120 C 52 72 80 42 128 42"/>
+  <!-- Right Half Neon Tube (HOLOSTARS indigo) -->
+  <path fill="none" stroke="url(#tube-right)" stroke-width="16" stroke-linecap="butt" d="M 128 42 C 176 42 204 72 204 120 V 224"/>
+
+  <!-- 4 Brushed Chrome Horizontal Collar Bands on Arch Tubes -->
+  <rect x="40" y="124" width="24" height="9" rx="3" fill="url(#chrome)" stroke="#00b8ed" stroke-width="2"/>
+  <rect x="40" y="138" width="24" height="9" rx="3" fill="url(#chrome)" stroke="#00b8ed" stroke-width="2"/>
+  <rect x="192" y="124" width="24" height="9" rx="3" fill="url(#chrome)" stroke="#00b8ed" stroke-width="2"/>
+  <rect x="192" y="138" width="24" height="9" rx="3" fill="url(#chrome)" stroke="#00b8ed" stroke-width="2"/>
+
+  <!-- Chrome Base Feet -->
+  <rect x="34" y="216" width="36" height="18" rx="4" fill="url(#chrome)" stroke="#00b8ed" stroke-width="2.5"/>
+  <rect x="186" y="216" width="36" height="18" rx="4" fill="url(#chrome)" stroke="#00b8ed" stroke-width="2.5"/>
+
+  <!-- Classic Chrome Top Crown Finial -->
+  <path fill="url(#chrome)" stroke="#00b8ed" stroke-width="3" stroke-linejoin="round" d="M 108 32 L 118 52 H 138 L 148 32 L 136 38 L 128 20 L 120 38 Z"/>
+
+  <!-- Semicircular Illuminated Vinyl Showcase Window -->
+  <path fill="#00b8ed" d="M 128 60 C 166 60 184 86 184 122 V 146 H 72 V 122 C 72 86 90 60 128 60 Z"/>
+
+  <!-- Glossy Black Vinyl Disc -->
+  <circle cx="128" cy="116" r="44" fill="#00b8ed"/>
+  <circle cx="128" cy="116" r="36" fill="none" stroke="#00b8ed" stroke-width="1.4" stroke-opacity="0.45"/>
+  <circle cx="128" cy="116" r="29" fill="none" stroke="#00b8ed" stroke-width="1.2" stroke-opacity="0.35"/>
+  <!-- Glowing Dual-Brand Center Label -->
+  <circle cx="128" cy="116" r="20" fill="url(#vinyl-center)"/>
+  <!-- Official COVER Corp Prism Play-Triangle Mark -->
+  <g transform="translate(119, 104) scale(0.55)">
+    <path d="M42.06,15.486,9.38.522A5.657,5.657,0,0,0,3.96.914L2.588,1.8A5.657,5.657,0,0,0,0,6.549V35.925a5.657,5.657,0,0,0,2.585,4.751l1.66,1.077a5.657,5.657,0,0,0,5.511.354L42.121,26.635a5.657,5.657,0,0,0,3.216-4.966l.023-.905A5.657,5.657,0,0,0,42.06,15.486ZM7.337,36.676l-1.4-.905V5.48L39.992,21.071Z" fill="#00b8ed"/>
+  </g>
+
+  <!-- Retro Song-Strip Bar -->
+  <rect x="76" y="154" width="104" height="16" rx="4" fill="url(#chrome)" stroke="#00b8ed" stroke-width="2"/>
+  <rect x="84" y="159" width="24" height="6" rx="2" fill="#00b8ed"/>
+  <rect x="114" y="159" width="28" height="6" rx="2" fill="#00b8ed"/>
+  <rect x="148" y="159" width="24" height="6" rx="2" fill="#00b8ed"/>
+
+  <!-- Classic Chrome Speaker Grille Base -->
+  <rect x="76" y="176" width="104" height="52" rx="6" fill="url(#chrome)" stroke="#00b8ed" stroke-width="2.5"/>
+  <rect x="86" y="184" width="84" height="36" rx="4" fill="#00b8ed"/>
+  <rect x="94" y="188" width="6" height="28" rx="3" fill="#00b8ed"/>
+  <rect x="108" y="188" width="6" height="28" rx="3" fill="#00b8ed"/>
+  <rect x="122" y="188" width="12" height="28" rx="3" fill="#00b8ed"/>
+  <rect x="142" y="188" width="6" height="28" rx="3" fill="#00b8ed"/>
+  <rect x="156" y="188" width="6" height="28" rx="3" fill="#00b8ed"/>
+</svg>

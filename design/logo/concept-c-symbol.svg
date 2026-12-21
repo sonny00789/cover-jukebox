@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <!-- Concept C: Interlocking C (COVER) + ? (Who's?) Monogram with Vinyl Spindle Dot -->
+  <!-- Bold geometric C arc (open to the right like a vinyl sleeve opening) -->
+  <path fill="#111111" d="
+    M 206 72
+    A 96 96 0 1 0 206 184
+    L 180 162
+    A 62 62 0 1 1 180 94
+    Z
+  "/>
+  <!-- Question-mark hook nested cleanly inside the C counter -->
+  <path fill="#111111" d="
+    M 134 86
+    C 114 86 102 98 102 114
+    H 122
+    C 122 106 127 102 134 102
+    C 142 102 147 106 147 113
+    C 147 120 142 123 133 128
+    C 124 133 122 139 122 148
+    H 142
+    C 142 143 144 140 151 136
+    C 161 130 168 123 168 112
+    C 168 96 154 86 134 86
+    Z
+  "/>
+  <!-- Vinyl spindle / question dot -->
+  <circle cx="132" cy="170" r="13" fill="#111111"/>
+</svg>

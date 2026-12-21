@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <title>Who's COVER? Retro Jukebox Arch Emblem</title>
+  <defs>
+    <linearGradient id="cover-prism" x1="0.7" y1="0.1" x2="0" y2="0.9" gradientUnits="objectBoundingBox">
+      <stop offset="0" stop-color="#b4eefa"/>
+      <stop offset="0.35" stop-color="#5ddbec"/>
+      <stop offset="0.65" stop-color="#51cce8"/>
+      <stop offset="1" stop-color="#38abe0"/>
+    </linearGradient>
+    <linearGradient id="arch-tube" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ff9f43"/>
+      <stop offset="0.5" stop-color="#ffb84d"/>
+      <stop offset="1" stop-color="#27c7ff"/>
+    </linearGradient>
+  </defs>
+  <!-- Outer Retro Jukebox Arch Frame (deep navy housing) -->
+  <path fill="#0f223d" d="M 128 16 C 62 16 26 58 26 122 V 220 A 20 20 0 0 0 46 240 H 210 A 20 20 0 0 0 230 220 V 122 C 230 58 194 16 128 16 Z"/>
+  <!-- Glowing Retro Jukebox Neon Arch Tube -->
+  <path fill="none" stroke="url(#arch-tube)" stroke-width="14" stroke-linecap="round" d="M 46 218 V 122 C 46 68 74 36 128 36 C 182 36 210 68 210 122 V 218"/>
+  <!-- Inner Illuminated Showcase Window -->
+  <path fill="#e8f9ff" d="M 128 52 C 172 52 194 78 194 122 V 206 A 8 8 0 0 1 186 214 H 70 A 8 8 0 0 1 62 206 V 122 C 62 78 84 52 128 52 Z"/>
+  <!-- Vinyl Record Disc -->
+  <circle cx="128" cy="126" r="54" fill="#0f223d"/>
+  <circle cx="128" cy="126" r="44" fill="none" stroke="#38abe0" stroke-width="2" stroke-opacity="0.45"/>
+  <circle cx="128" cy="126" r="34" fill="none" stroke="#b4eefa" stroke-width="1.5" stroke-opacity="0.35"/>
+  <!-- Official COVER Corp Prism Play-Triangle Mark integrated at vinyl center -->
+  <g transform="translate(104, 98) scale(1.25)">
+    <path d="M42.06,15.486,9.38.522A5.657,5.657,0,0,0,3.96.914L2.588,1.8A5.657,5.657,0,0,0,0,6.549V35.925a5.657,5.657,0,0,0,2.585,4.751l1.66,1.077a5.657,5.657,0,0,0,5.511.354L42.121,26.635a5.657,5.657,0,0,0,3.216-4.966l.023-.905A5.657,5.657,0,0,0,42.06,15.486ZM7.337,36.676l-1.4-.905V5.48L39.992,21.071Z" fill="url(#cover-prism)"/>
+    <path d="M50.4,15.486,17.716.522A5.657,5.657,0,0,0,12.3.914L10.925,1.8A5.657,5.657,0,0,0,9.4,3.247L53.363,23.378a5.646,5.646,0,0,0,.309-1.709l.023-.905a5.657,5.657,0,0,0-3.3-5.278Z" transform="translate(-8.337 0)" fill="#485af7" fill-opacity="0.55"/>
+  </g>
+  <!-- Retro Jukebox Chrome Selection Bar -->
+  <rect x="78" y="192" width="100" height="12" rx="6" fill="#0f223d"/>
+  <rect x="86" y="195" width="22" height="6" rx="3" fill="#ff9f43"/>
+  <rect x="114" y="195" width="28" height="6" rx="3" fill="#38abe0"/>
+  <rect x="148" y="195" width="22" height="6" rx="3" fill="#ff9f43"/>
+</svg>

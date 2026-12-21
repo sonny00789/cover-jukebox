@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="46" height="43" viewBox="0 0 46 43">
+  <defs>
+    <linearGradient id="cover-grad" x1="0.703" y1="0.113" x2="-0.017" y2="0.879" gradientUnits="objectBoundingBox">
+      <stop offset="0" stop-color="#b4eefa"/>
+      <stop offset="0.32" stop-color="#5ddbec"/>
+      <stop offset="0.62" stop-color="#51cce8"/>
+      <stop offset="1" stop-color="#38abe0"/>
+    </linearGradient>
+  </defs>
+  <g style="isolation: isolate">
+    <path d="M42.06,15.486,9.38.522A5.657,5.657,0,0,0,3.96.914L2.588,1.8A5.657,5.657,0,0,0,0,6.549V35.925a5.657,5.657,0,0,0,2.585,4.751l1.66,1.077a5.657,5.657,0,0,0,5.511.354L42.121,26.635a5.657,5.657,0,0,0,3.216-4.966l.023-.905A5.657,5.657,0,0,0,42.06,15.486ZM7.337,36.676l-1.4-.905V5.48L39.992,21.071Z" fill="url(#cover-grad)"/>
+    <path d="M50.4,15.486,17.716.522A5.657,5.657,0,0,0,12.3.914L10.925,1.8A5.657,5.657,0,0,0,9.4,3.247L53.363,23.378a5.646,5.646,0,0,0,.309-1.709l.023-.905a5.657,5.657,0,0,0-3.3-5.278Z" transform="translate(-8.337 0)" fill="#485af7" style="mix-blend-mode: color-burn;isolation: isolate"/>
+  </g>
+</svg>
