@@ -23,7 +23,11 @@ const SculptedChromeToggleSvg: React.FC<{ active: boolean; idPrefix: string }> =
   active,
   idPrefix,
 }) => (
-  <svg viewBox="0 0 48 52" className="w-[36px] h-[40px] sm:w-[38px] sm:h-[42px]" aria-hidden="true">
+  <svg
+    viewBox="0 0 48 62"
+    className="w-[34px] h-[44px] sm:w-[36px] sm:h-[46px] overflow-visible"
+    aria-hidden="true"
+  >
     <defs>
       <radialGradient id={`${idPrefix}-well`} cx="50%" cy="40%" r="60%">
         <stop offset="0%" stopColor="#090f1a" />
@@ -66,28 +70,34 @@ const SculptedChromeToggleSvg: React.FC<{ active: boolean; idPrefix: string }> =
         <stop offset="50%" stopColor="#b8a47e" />
         <stop offset="100%" stopColor="#5a4d36" />
       </linearGradient>
+      <radialGradient id={`${idPrefix}-led-glow`} cx="50%" cy="50%" r="50%">
+        <stop offset="0%" stopColor="#44e5ff" stopOpacity="0.65" />
+        <stop offset="65%" stopColor="#27c7ff" stopOpacity="0.18" />
+        <stop offset="100%" stopColor="#27c7ff" stopOpacity="0" />
+      </radialGradient>
     </defs>
 
-    {/* Top Pinpoint Recessed LED Status Jewel */}
-    <circle cx="24" cy="5.5" r="4.2" fill="#121c2c" stroke="rgba(255,255,255,0.5)" strokeWidth="0.7" />
+    {/* Top Pinpoint Recessed LED Status Jewel (y = 1.8..9.8 — strictly clear of upward bat tip y >= 14.5!) */}
+    {active && <circle cx="24" cy="5.8" r="8.2" fill={`url(#${idPrefix}-led-glow)`} />}
+    <circle cx="24" cy="5.8" r="4.0" fill="#121c2c" stroke="rgba(255,255,255,0.55)" strokeWidth="0.7" />
     <circle
       cx="24"
-      cy="5.5"
-      r="2.9"
+      cy="5.8"
+      r="2.8"
       fill={active ? '#44e5ff' : '#334155'}
       stroke="#090f1a"
       strokeWidth="0.6"
     />
-    {active && <circle cx="23.1" cy="4.6" r="1.05" fill="#ffffff" />}
+    {active && <circle cx="23.1" cy="4.9" r="1.0" fill="#ffffff" />}
 
     {/* Ambient Occlusion Cast Shadow beneath Hex Nut */}
-    <ellipse cx="24" cy="31.5" rx="15.2" ry="13.8" fill="rgba(4,9,18,0.52)" />
+    <ellipse cx="24" cy="36.8" rx="13.8" ry="12.5" fill="rgba(4,9,18,0.52)" />
 
     {/* Recessed Circular Bezel Washer */}
     <circle
       cx="24"
-      cy="29"
-      r="14.6"
+      cy="34.5"
+      r="13.2"
       fill={`url(#${idPrefix}-well)`}
       stroke="rgba(255,255,255,0.58)"
       strokeWidth="0.9"
@@ -95,54 +105,54 @@ const SculptedChromeToggleSvg: React.FC<{ active: boolean; idPrefix: string }> =
 
     {/* Sculpted 3D Beveled Machined Hex Nut */}
     <polygon
-      points="24,15.4 35.8,22.2 35.8,35.8 24,42.6 12.2,35.8 12.2,22.2"
+      points="24,22.3 34.6,28.4 34.6,40.6 24,46.7 13.4,40.6 13.4,28.4"
       fill={`url(#${idPrefix}-hex-top)`}
       stroke="#141f30"
       strokeWidth="1.05"
     />
     <polygon
-      points="24,17.8 33.6,23.4 33.6,34.6 24,40.2 14.4,34.6 14.4,23.4"
+      points="24,24.5 32.7,29.5 32.7,39.5 24,44.5 15.3,39.5 15.3,29.5"
       fill={`url(#${idPrefix}-hex-in)`}
       stroke="rgba(255,255,255,0.45)"
       strokeWidth="0.6"
     />
 
     {/* Threaded Chrome Collar Bushing + Champagne Seating Ring */}
-    <circle cx="24" cy="29" r="8.2" fill={`url(#${idPrefix}-collar)`} stroke="#1a2638" strokeWidth="0.9" />
-    <circle cx="24" cy="29" r="6.3" fill="none" stroke={`url(#${idPrefix}-champagne)`} strokeWidth="1.2" />
-    <circle cx="24" cy="29" r="5.1" fill="#070c16" />
+    <circle cx="24" cy="34.5" r="7.4" fill={`url(#${idPrefix}-collar)`} stroke="#1a2638" strokeWidth="0.9" />
+    <circle cx="24" cy="34.5" r="5.7" fill="none" stroke={`url(#${idPrefix}-champagne)`} strokeWidth="1.15" />
+    <circle cx="24" cy="34.5" r="4.6" fill="#070c16" />
 
-    {/* Cast Shadow of Articulated Toggle Bat (shifts realistically up/down with lever!) */}
+    {/* Cast Shadow of Articulated Toggle Bat (shifts cleanly up/down with lever, zero clipping!) */}
     <ellipse
       cx="24"
-      cy={active ? 22.5 : 36.5}
-      rx="4.8"
-      ry="6.6"
-      fill="rgba(3,7,14,0.48)"
+      cy={active ? 26.5 : 44.5}
+      rx="4.4"
+      ry="6.0"
+      fill="rgba(3,7,14,0.46)"
       style={{ transition: 'cy 185ms cubic-bezier(0.22, 1.22, 0.36, 1)' }}
     />
 
-    {/* 3D Mirror-Chrome Tapered Toggle Bat Lever (physically pitches UP when active, DOWN when idle!) */}
+    {/* 3D Mirror-Chrome Tapered Toggle Bat Lever — UP tip y=14.5..23.1 (clears LED y<=9.8), DOWN tip y=45.9..54.5 (clears viewBox 62!) */}
     <g
       style={{
-        transformOrigin: '24px 29px',
-        transform: active ? 'translateY(-6.5px) scaleY(1)' : 'translateY(6.5px) scaleY(-1)',
+        transformOrigin: '24px 34.5px',
+        transform: active ? 'scaleY(1)' : 'scaleY(-1)',
         transition: 'transform 185ms cubic-bezier(0.22, 1.24, 0.36, 1)',
       }}
     >
       {/* Champagne pivot neck collar */}
-      <rect x="21.4" y="25.2" width="5.2" height="4.4" rx="1.2" fill={`url(#${idPrefix}-champagne)`} stroke="#1c1811" strokeWidth="0.7" />
+      <rect x="21.6" y="30.8" width="4.8" height="4.0" rx="1.1" fill={`url(#${idPrefix}-champagne)`} stroke="#1c1811" strokeWidth="0.7" />
       {/* Mirror-chrome tapered cylindrical shaft */}
       <path
-        d="M21.4,26.2 L19.2,13.6 C19.2,10.2 28.8,10.2 28.8,13.6 L26.6,26.2 Z"
+        d="M21.6,31.6 L19.8,19.4 C19.8,16.4 28.2,16.4 28.2,19.4 L26.4,31.6 Z"
         fill={`url(#${idPrefix}-bat)`}
         stroke="#131e2e"
         strokeWidth="0.9"
       />
       {/* Sculpted spherical chrome bat tip dome */}
-      <circle cx="24" cy="13.2" r="4.7" fill={`url(#${idPrefix}-tip)`} stroke="#162234" strokeWidth="0.75" />
+      <circle cx="24" cy="18.8" r="4.3" fill={`url(#${idPrefix}-tip)`} stroke="#162234" strokeWidth="0.75" />
       {/* Fixed specular glint on dome */}
-      <ellipse cx="22.4" cy="11.8" rx="1.7" ry="1.2" fill="rgba(255,255,255,0.9)" />
+      <ellipse cx="22.5" cy="17.5" rx="1.55" ry="1.1" fill="rgba(255,255,255,0.9)" />
     </g>
   </svg>
 );

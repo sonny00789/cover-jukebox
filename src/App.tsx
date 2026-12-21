@@ -4225,7 +4225,7 @@ export default function App() {
                           <div className="text-[9.5px] font-mono font-bold uppercase tracking-wider text-slate-400">
                             {t.partyEntryInRoomLabel}
                           </div>
-                          <div className="flex flex-wrap gap-1.5 max-h-[72px] overflow-y-auto jb-scroll">
+                          <div className="flex flex-wrap content-start items-start gap-1.5 max-h-[72px] overflow-y-auto jb-scroll">
                             {peekRoster.map((p) => {
                               const collides =
                                 Boolean(cleanedEntry) &&
@@ -4386,7 +4386,7 @@ export default function App() {
             onClick={() => setShowTalentPicker(false)}
           >
             <div
-              className="cnc-faceplate w-full max-w-2xl !rounded-[12px] max-h-[84vh] flex flex-col overflow-hidden shadow-[0_24px_60px_rgba(0,0,0,0.9),0_0_0_2px_rgba(12,20,34,0.95)]"
+              className="cnc-faceplate w-full min-w-0 max-w-2xl !rounded-[12px] max-h-[84svh] flex flex-col overflow-hidden shadow-[0_24px_60px_rgba(0,0,0,0.9),0_0_0_2px_rgba(12,20,34,0.95)]"
               onClick={(e) => e.stopPropagation()}
             >
               <span aria-hidden="true" className="pointer-events-none absolute top-[6px] left-[6px] w-[5px] h-[5px] rounded-full bg-slate-700 border border-slate-900 shadow-[0_0.5px_0_rgba(255,255,255,0.65)] z-20" />
@@ -4432,17 +4432,18 @@ export default function App() {
 
               {/* Recessed Dark Index-Card Tray holding Bone-Parchment Seeburg Talent Cards */}
               <div className="p-3 min-h-0 flex-1 flex flex-col">
-                <div className="flex-1 overflow-y-auto jb-scroll rounded-[8px] bg-[#0c1422] border border-slate-700/90 shadow-[inset_0_4px_12px_rgba(0,0,0,0.92),0_1px_0_rgba(255,255,255,0.55)] p-2 grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <div className="flex-1 min-h-0 overflow-y-auto jb-scroll rounded-[8px] bg-[#0c1422] border border-slate-700/90 shadow-[inset_0_4px_12px_rgba(0,0,0,0.92),0_1px_0_rgba(255,255,255,0.55)] p-2">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 content-start auto-rows-max">
                   {isLbPicker && (
                     <button
                       onClick={() => selectTalentValue('ANY')}
-                      className={`relative px-3 py-2.5 rounded-[5.5px] border text-left text-xs font-black flex items-center justify-between gap-2 cursor-pointer transition ${
+                      className={`relative min-w-0 min-h-[50px] px-3 py-2.5 rounded-[5.5px] border text-left text-xs font-black flex items-center justify-between gap-2 cursor-pointer transition ${
                         activeTalentVal === 'ANY'
                           ? 'brand-glass-indigo-active'
                           : 'ticket-paper-surface border-slate-400/80 hover:brightness-105'
                       }`}
                     >
-                      <span>{t.lbFilterAny} ({t.lbOshiLabel})</span>
+                      <span className="truncate">{t.lbFilterAny} ({t.lbOshiLabel})</span>
                       <span
                         className={`w-[8px] h-[8px] rounded-full border border-slate-950 shrink-0 ${
                           activeTalentVal === 'ANY'
@@ -4454,13 +4455,13 @@ export default function App() {
                   )}
                   <button
                     onClick={() => selectTalentValue('')}
-                    className={`relative px-3 py-2.5 rounded-[5.5px] border text-left text-xs font-black flex items-center justify-between gap-2 cursor-pointer transition ${
+                    className={`relative min-w-0 min-h-[50px] px-3 py-2.5 rounded-[5.5px] border text-left text-xs font-black flex items-center justify-between gap-2 cursor-pointer transition ${
                       activeTalentVal === ''
                         ? 'brand-glass-cyan-active'
                         : 'ticket-paper-surface border-slate-400/80 hover:brightness-105'
                     }`}
                   >
-                    <span>{t.talentAllOption}</span>
+                    <span className="truncate">{t.talentAllOption}</span>
                     <span
                       className={`w-[8px] h-[8px] rounded-full border border-slate-950 shrink-0 ${
                         activeTalentVal === ''
@@ -4475,7 +4476,7 @@ export default function App() {
                       <button
                         key={item.name}
                         onClick={() => selectTalentValue(item.name)}
-                        className={`relative px-3 py-2 rounded-[5.5px] border text-left transition cursor-pointer overflow-hidden ${
+                        className={`relative min-w-0 min-h-[50px] px-3 py-2 rounded-[5.5px] border text-left transition cursor-pointer overflow-hidden flex flex-col justify-center ${
                           active
                             ? 'brand-glass-cyan-active'
                             : 'ticket-paper-surface border-slate-400/75 hover:brightness-105'
@@ -4487,7 +4488,7 @@ export default function App() {
                             className="pointer-events-none absolute top-0 inset-x-0 h-[2px] bg-gradient-to-r from-[#0284c7] via-[#4f6bff] to-[#0284c7] opacity-75"
                           />
                         )}
-                        <div className="font-black text-xs flex items-center justify-between gap-2">
+                        <div className="font-black text-xs flex items-center justify-between gap-2 min-w-0 w-full">
                           <span className="truncate">
                             {item.emoji} {item.name}
                           </span>
@@ -4502,7 +4503,7 @@ export default function App() {
                           </span>
                         </div>
                         <div
-                          className={`text-[10px] font-bold mt-0.5 truncate ${
+                          className={`text-[10px] font-bold mt-0.5 truncate w-full ${
                             active ? 'text-[#072642]' : 'text-[#475569]'
                           }`}
                         >
@@ -4511,6 +4512,7 @@ export default function App() {
                       </button>
                     );
                   })}
+                  </div>
                 </div>
               </div>
             </div>
