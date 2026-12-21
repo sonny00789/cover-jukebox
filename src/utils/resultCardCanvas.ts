@@ -860,12 +860,12 @@ export async function renderResultCardDataUrl(payload: ResultCardPayload): Promi
     payload.playUrl ||
     (typeof window !== 'undefined'
       ? `${window.location.origin}${window.location.pathname}`
-      : 'https://whos-cover.caelora.tw');
+      : 'https://cover-jukebox.caeloradigital.com/');
 
   // Parallel load MV cover art + official COVER-fused header lockup + scannable QR code data URL
   const [coverResult, headerLogoImg, qrDataUrl] = await Promise.all([
     spotlightSong ? loadCleanYouTubeCover(spotlightSong.id) : Promise.resolve(null),
-    loadImage('/brand/whos-cover-header-logo.svg'),
+    loadImage('/brand/whos-cover-header-logo.svg?v=2'),
     QRCode.toDataURL(shareUrl, {
       width: 240,
       margin: 1,

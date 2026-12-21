@@ -16,6 +16,7 @@ export interface CoverSong {
   gen: string;
   emoji: string;
   year: number;
+  duration?: number; // Verified YouTube video duration in seconds (for accurate vocal/verse start cue)
 }
 
 export interface CoverTalent {

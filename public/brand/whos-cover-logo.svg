@@ -8,6 +8,14 @@
       <stop offset="0.64" stop-color="#3bc8f0"/>
       <stop offset="1" stop-color="#279ee6"/>
     </linearGradient>
+    <linearGradient id="cover-ribbon-top-grad" x1="0" y1="0.2" x2="1" y2="0.85" gradientUnits="objectBoundingBox">
+      <stop offset="0" stop-color="#0076e8"/>
+      <stop offset="0.52" stop-color="#00a2f2"/>
+      <stop offset="1" stop-color="#18c8ff"/>
+    </linearGradient>
+    <clipPath id="cover-tri-clip">
+      <path d="M42.06,15.486,9.38.522A5.657,5.657,0,0,0,3.96.914L2.588,1.8A5.657,5.657,0,0,0,0,6.549V35.925a5.657,5.657,0,0,0,2.585,4.751l1.66,1.077a5.657,5.657,0,0,0,5.511.354L42.121,26.635a5.657,5.657,0,0,0,3.216-4.966l.023-.905A5.657,5.657,0,0,0,42.06,15.486ZM7.337,36.676l-1.4-.905V5.48L39.992,21.071Z"/>
+    </clipPath>
     <radialGradient id="core-depth" cx="50%" cy="46%" r="54%">
       <stop offset="0" stop-color="#132542"/>
       <stop offset="1" stop-color="#070e1c"/>
@@ -29,9 +37,11 @@
   <!-- Deep Recessed Navy Core Backing so Official Cyan Ribbon Pops at 16px Tab Size -->
   <circle cx="128" cy="128" r="71" fill="url(#core-depth)"/>
 
-  <!-- Official COVER Corp 3D Multi-Gradient Ribbon Play-Triangle (Optically Scaled & Centered for 16px–512px!) -->
-  <g transform="translate(75.5, 68.5) scale(2.8)" style="isolation: isolate">
+  <!-- Official COVER Corp 3D Multi-Gradient Ribbon Play-Triangle (100% pure clipped SVG — Safari-safe!) -->
+  <g transform="translate(75.5, 68.5) scale(2.8)">
     <path d="M42.06,15.486,9.38.522A5.657,5.657,0,0,0,3.96.914L2.588,1.8A5.657,5.657,0,0,0,0,6.549V35.925a5.657,5.657,0,0,0,2.585,4.751l1.66,1.077a5.657,5.657,0,0,0,5.511.354L42.121,26.635a5.657,5.657,0,0,0,3.216-4.966l.023-.905A5.657,5.657,0,0,0,42.06,15.486ZM7.337,36.676l-1.4-.905V5.48L39.992,21.071Z" fill="url(#cover-ribbon-grad)"/>
-    <path d="M50.4,15.486,17.716.522A5.657,5.657,0,0,0,12.3.914L10.925,1.8A5.657,5.657,0,0,0,9.4,3.247L53.363,23.378a5.646,5.646,0,0,0,.309-1.709l.023-.905a5.657,5.657,0,0,0-3.3-5.278Z" transform="translate(-8.337 0)" fill="#485af7" style="mix-blend-mode: color-burn; isolation: isolate"/>
+    <g clip-path="url(#cover-tri-clip)">
+      <path d="M50.4,15.486,17.716.522A5.657,5.657,0,0,0,12.3.914L10.925,1.8A5.657,5.657,0,0,0,9.4,3.247L53.363,23.378a5.646,5.646,0,0,0,.309-1.709l.023-.905a5.657,5.657,0,0,0-3.3-5.278Z" transform="translate(-8.337 0)" fill="url(#cover-ribbon-top-grad)"/>
+    </g>
   </g>
 </svg>

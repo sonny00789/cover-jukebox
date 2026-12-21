@@ -141,6 +141,9 @@ export interface UiStrings {
   partyCardStandingsTitle: (roomCode: string) => string;
   partyDownloadCard: string;
   partyYouTag: string;
+  unlockMobileAudioBtn: string;
+  mobileAudioReady: string;
+  autoplayBlockedTapHint: string;
   geminiModalTitle: string;
   geminiModalDesc: string;
   geminiGetKey: string;
@@ -318,6 +321,9 @@ export const TRANSLATIONS: Record<UiLang, UiStrings> = {
     partyCardStandingsTitle: (code) => `包廂最終排行 · #${code}`,
     partyDownloadCard: '下載派對成績卡 (PNG)',
     partyYouTag: '你',
+    unlockMobileAudioBtn: '點此解鎖手機音效（開局自動播歌）',
+    mobileAudioReady: '音效已就緒 · 等待房主按下開始…',
+    autoplayBlockedTapHint: '瀏覽器攔截自動播放 — 點此播放本題音訊',
     geminiModalTitle: 'Google AI Studio 金鑰設定',
     geminiModalDesc: '接上你自己的免費 Google AI Studio 金鑰，即可在點唱機與答題揭曉時查詢「AI 歌曲冷知識」。金鑰僅存於瀏覽器本機，不填也能完整遊玩。',
     geminiGetKey: '前往 AI Studio 免費取得',
@@ -497,6 +503,9 @@ export const TRANSLATIONS: Record<UiLang, UiStrings> = {
     partyCardStandingsTitle: (code) => `PARTY STANDINGS · #${code}`,
     partyDownloadCard: 'Save Party Card (PNG)',
     partyYouTag: 'YOU',
+    unlockMobileAudioBtn: 'Tap to Unlock Audio (Auto-Play)',
+    mobileAudioReady: 'Audio Ready · Waiting for host…',
+    autoplayBlockedTapHint: 'Autoplay blocked — Tap here to play clip',
     geminiModalTitle: 'Google AI Studio Key',
     geminiModalDesc: 'Connect your own free Google AI Studio key to unlock AI Song Trivia on both the Jukebox and quiz reveals. Stored locally only; optional to play.',
     geminiGetKey: 'Get free key at AI Studio',
@@ -676,6 +685,9 @@ export const TRANSLATIONS: Record<UiLang, UiStrings> = {
     partyCardStandingsTitle: (code) => `ルーム順位表 · #${code}`,
     partyDownloadCard: 'パーティー結果カード保存 (PNG)',
     partyYouTag: 'YOU',
+    unlockMobileAudioBtn: 'タップして音声を解放（自動再生）',
+    mobileAudioReady: '音声準備OK · ホストの開始を待機中…',
+    autoplayBlockedTapHint: '自動再生がブロックされました — タップして再生',
     geminiModalTitle: 'Google AI Studio キー設定',
     geminiModalDesc: '無料の Google AI Studio APIキーを設定すると楽曲の豆知識を表示できます。キーは端末内のみ保存され、未設定でも遊べます。',
     geminiGetKey: 'AI Studio で無料取得',
@@ -855,6 +867,9 @@ export const TRANSLATIONS: Record<UiLang, UiStrings> = {
     partyCardStandingsTitle: (code) => `KLASEMEN RUANG · #${code}`,
     partyDownloadCard: 'Simpan Kartu Pesta (PNG)',
     partyYouTag: 'KAMU',
+    unlockMobileAudioBtn: 'Ketuk Buka Audio (Putar Otomatis)',
+    mobileAudioReady: 'Audio Siap · Menunggu host…',
+    autoplayBlockedTapHint: 'Putar otomatis diblokir — Ketuk untuk putar',
     geminiModalTitle: 'Kunci Google AI Studio',
     geminiModalDesc: 'Pasang kunci gratis Google AI Studio milikmu untuk membuka Trivia Lagu AI. Disimpan lokal di browser & opsional.',
     geminiGetKey: 'Ambil kunci gratis di AI Studio',

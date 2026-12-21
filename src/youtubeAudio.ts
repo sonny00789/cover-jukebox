@@ -48,20 +48,27 @@ export function computeSmartStartSeconds(
 ): number {
   if (mode === 'intro') return 0;
 
-  if (!Number.isFinite(duration) || duration <= 20) {
-    return mode === 'vocal' ? 62 : 22;
+  if (!Number.isFinite(duration) || duration <= 0) {
+    return defaultInitialStart(mode);
   }
+
+  if (duration <= 20) {
+    return Math.max(0, Math.floor(duration * 0.25));
+  }
+
+  const tailGuard = Math.min(22, Math.max(6, Math.floor(duration * 0.35)));
+  const maxSafe = Math.max(0, Math.floor(duration - tailGuard));
 
   if (mode === 'vocal') {
     const ratio = isCover ? 0.36 : 0.34;
     const raw = Math.round(duration * ratio);
-    const maxSafe = Math.max(10, Math.floor(duration - 22));
-    return Math.min(maxSafe, Math.max(18, raw));
+    const minSafe = Math.min(18, maxSafe);
+    return Math.min(maxSafe, Math.max(minSafe, raw));
   }
 
   const raw = Math.round(duration * 0.18);
-  const maxSafe = Math.max(8, Math.floor(duration - 22));
-  return Math.min(maxSafe, Math.max(12, raw));
+  const minSafe = Math.min(12, maxSafe);
+  return Math.min(maxSafe, Math.max(minSafe, raw));
 }
 
 function defaultInitialStart(mode: PlayOffsetMode): number {
@@ -72,12 +79,35 @@ function defaultInitialStart(mode: PlayOffsetMode): number {
   return 0;
 }
 
+function resolveInitialStart(
+  mode: PlayOffsetMode,
+  isCover: boolean,
+  knownDuration?: number | null
+): number {
+  if (typeof knownDuration === 'number' && Number.isFinite(knownDuration) && knownDuration > 0) {
+    return computeSmartStartSeconds(knownDuration, mode, isCover);
+  }
+  return defaultInitialStart(mode);
+}
+
+function isMobilePlaybackDevice(): boolean {
+  if (typeof window === 'undefined' || typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent || '';
+  if (/iPhone|iPad|iPod|Android|Mobile|Silk/i.test(ua)) return true;
+  // iPadOS desktop-class Safari reports Macintosh + multi-touch
+  if (/Macintosh/i.test(ua) && (navigator.maxTouchPoints || 0) > 1) return true;
+  return false;
+}
+
 export interface YouTubeEngineCallbacks {
   onPlayingChange?: (playing: boolean) => void;
   onBufferingChange?: (buffering: boolean) => void;
   onError?: (code: number, videoId: string) => void;
+  onPreloadError?: (code: number, videoId: string) => void;
   onClipEnded?: () => void;
   onStartResolved?: (startSeconds: number) => void;
+  onAutoplayBlocked?: (blocked: boolean) => void;
+  onUnlockedChange?: (unlocked: boolean) => void;
 }
 
 interface DeckSlot {
@@ -90,6 +120,10 @@ interface DeckSlot {
   hasAdjustedForDuration: boolean;
   preloading: boolean;
   primed: boolean;
+  wantPlay: boolean;
+  cuedRetryCount: number;
+  startedPlayingAt: number;
+  earlyEndedRetried: boolean;
   primePauseTimer: number | null;
 }
 
@@ -104,6 +138,10 @@ function createEmptyDeck(idx: 0 | 1): DeckSlot {
     hasAdjustedForDuration: false,
     preloading: false,
     primed: false,
+    wantPlay: false,
+    cuedRetryCount: 0,
+    startedPlayingAt: 0,
+    earlyEndedRetried: false,
     primePauseTimer: null,
   };
 }
@@ -111,9 +149,12 @@ function createEmptyDeck(idx: 0 | 1): DeckSlot {
 export class YouTubeAudioEngine {
   private decks: [DeckSlot, DeckSlot] = [createEmptyDeck(0), createEmptyDeck(1)];
   private activeIdx: 0 | 1 = 0;
+  private singleDeckMode: boolean = isMobilePlaybackDevice();
   private readyPromise: Promise<void> | null = null;
   private clipTimer: number | null = null;
+  private autoplayWatchdog: number | null = null;
   private activeClipDuration: number | null = null;
+  private unlocked = false;
   private volume = 80;
   private callbacks: YouTubeEngineCallbacks = {};
   private mountId: string;
@@ -154,6 +195,112 @@ export class YouTubeAudioEngine {
     }
   }
 
+  private clearWatchdog() {
+    if (this.autoplayWatchdog !== null) {
+      window.clearTimeout(this.autoplayWatchdog);
+      this.autoplayWatchdog = null;
+    }
+  }
+
+  /** Eagerly create hidden YouTube deck(s) on page load so user taps can unlock synchronously without awaiting! */
+  warmup() {
+    if (this.destroyed) return;
+    this.ensureDecks().catch(() => {});
+  }
+
+  isUnlocked(): boolean {
+    return this.unlocked;
+  }
+
+  /**
+   * Synchronously called INSIDE a real user tap/click handler (e.g. "進入包廂", "解鎖音效", "Skip Intro")
+   * to grant iOS Safari / Mobile Chrome unmuted media playback permission on Deck 0 BEFORE async party events arrive!
+   * Returns true if Deck 0 player was already ready and unlocked synchronously in the gesture stack.
+   */
+  unlockFromGesture(seedVideoId?: string, startSeconds = 60): boolean {
+    if (this.destroyed) return false;
+    const deck = this.activeDeck;
+    if (!deck.player) {
+      this.warmup();
+      return false;
+    }
+    this.callbacks.onAutoplayBlocked?.(false);
+    try {
+      deck.player.unMute?.();
+      deck.player.setVolume?.(this.volume);
+      const st = Number(deck.player.getPlayerState?.() ?? -1);
+      if (st === 1) {
+        if (!this.unlocked) {
+          this.unlocked = true;
+          this.callbacks.onUnlockedChange?.(true);
+        }
+        return true;
+      }
+      deck.wantPlay = true;
+      deck.cuedRetryCount = 0;
+      deck.startedPlayingAt = 0;
+      deck.earlyEndedRetried = false;
+      if (deck.videoId) {
+        deck.player.playVideo?.();
+      } else if (seedVideoId) {
+        deck.videoId = seedVideoId;
+        deck.mode = 'vocal';
+        deck.startSec = startSeconds;
+        deck.hasAdjustedForDuration = false;
+        deck.player.loadVideoById?.({
+          videoId: seedVideoId,
+          startSeconds,
+          suggestedQuality: 'small',
+        });
+        deck.player.playVideo?.();
+      }
+      if (!this.unlocked) {
+        this.unlocked = true;
+        this.callbacks.onUnlockedChange?.(true);
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  private startAutoplayWatchdog(deck: DeckSlot, expectedVideoId: string) {
+    this.clearWatchdog();
+    this.autoplayWatchdog = window.setTimeout(() => {
+      this.autoplayWatchdog = null;
+      if (this.destroyed || deck.idx !== this.activeIdx || !deck.wantPlay || deck.videoId !== expectedVideoId) {
+        return;
+      }
+      const st = Number(deck.player?.getPlayerState?.() ?? -1);
+      if (st === 1) {
+        this.callbacks.onAutoplayBlocked?.(false);
+        return;
+      }
+      // Retry playVideo() once if iOS left the video cued (5) or unstarted (-1) or paused (2)
+      if (st === 5 || st === -1 || st === 2) {
+        try {
+          deck.player?.unMute?.();
+          deck.player?.setVolume?.(this.volume);
+          deck.player?.playVideo?.();
+        } catch {
+          // ignore
+        }
+      }
+      this.autoplayWatchdog = window.setTimeout(() => {
+        this.autoplayWatchdog = null;
+        if (this.destroyed || deck.idx !== this.activeIdx || !deck.wantPlay || deck.videoId !== expectedVideoId) {
+          return;
+        }
+        const st2 = Number(deck.player?.getPlayerState?.() ?? -1);
+        if (st2 !== 1 && st2 !== 3) {
+          this.callbacks.onBufferingChange?.(false);
+          this.callbacks.onPlayingChange?.(false);
+          this.callbacks.onAutoplayBlocked?.(true);
+        }
+      }, 1100);
+    }, 1500);
+  }
+
   private createDeckPlayer(deck: DeckSlot, domId: string): Promise<void> {
     return new Promise<void>((resolve) => {
       const el = document.getElementById(domId);
@@ -173,10 +320,16 @@ export class YouTubeAudioEngine {
           modestbranding: 1,
           playsinline: 1,
           rel: 0,
+          origin: typeof window !== 'undefined' ? window.location.origin : undefined,
         },
         events: {
           onReady: () => {
             try {
+              const iframe = deck.player?.getIframe?.();
+              if (iframe && typeof iframe.setAttribute === 'function') {
+                iframe.setAttribute('allow', 'autoplay; encrypted-media; picture-in-picture');
+                iframe.setAttribute('playsinline', '1');
+              }
               deck.player.setVolume(this.volume);
               deck.player.setPlaybackQuality?.('small');
             } catch {
@@ -192,14 +345,20 @@ export class YouTubeAudioEngine {
             if (this.destroyed) return;
             const code = Number(ev?.data || 0);
             if (deck.idx !== this.activeIdx) {
-              // Standby preload failed silently; clear its primed state without disturbing active playback
+              // Standby preload failed: clear primed state AND notify parent so it can blacklist & swap ahead of needle drop!
+              const failedId = deck.videoId;
               this.clearDeckPrimeTimer(deck);
               deck.preloading = false;
               deck.primed = false;
               deck.videoId = '';
+              if (failedId) {
+                this.callbacks.onPreloadError?.(code, failedId);
+              }
               return;
             }
             this.clearTimer();
+            this.clearWatchdog();
+            deck.wantPlay = false;
             this.callbacks.onBufferingChange?.(false);
             this.callbacks.onPlayingChange?.(false);
             this.callbacks.onError?.(code, deck.videoId);
@@ -261,6 +420,16 @@ export class YouTubeAudioEngine {
 
     // --- ACTIVE DECK LIVE PLAYBACK ---
     if (state === 1) {
+      this.clearWatchdog();
+      deck.cuedRetryCount = 0;
+      if (!deck.startedPlayingAt) {
+        deck.startedPlayingAt = performance.now();
+      }
+      if (!this.unlocked) {
+        this.unlocked = true;
+        this.callbacks.onUnlockedChange?.(true);
+      }
+      this.callbacks.onAutoplayBlocked?.(false);
       try {
         deck.player.setPlaybackQuality?.('small');
       } catch {
@@ -295,20 +464,64 @@ export class YouTubeAudioEngine {
           this.callbacks.onClipEnded?.();
         }, this.activeClipDuration * 1000);
       }
+    } else if (state === 5) {
+      // iOS Safari / Mobile WebKit often lands in VIDEO CUED (5) after loadVideoById -> explicitly kick playVideo()!
+      if (deck.wantPlay && deck.cuedRetryCount < 2) {
+        deck.cuedRetryCount += 1;
+        try {
+          deck.player?.unMute?.();
+          deck.player?.setVolume?.(this.volume);
+          deck.player?.playVideo?.();
+        } catch {
+          // ignore
+        }
+      }
     } else if (state === 3) {
       this.callbacks.onBufferingChange?.(true);
     } else if (state === 2 || state === 0) {
+      if (state === 0) {
+        // Guard against short videos (e.g. <= 66s) whose initial startSec overshot EOF and fired immediate ENDED!
+        const playedMs = deck.startedPlayingAt > 0 ? performance.now() - deck.startedPlayingAt : 0;
+        if (deck.wantPlay && !deck.earlyEndedRetried && deck.startSec > 0 && playedMs < 2500) {
+          deck.earlyEndedRetried = true;
+          deck.startedPlayingAt = 0;
+          try {
+            const dur = Number(deck.player?.getDuration?.() || 0);
+            const smart = dur > 5 ? computeSmartStartSeconds(dur, deck.mode, deck.isCover) : 0;
+            const fallbackStart = smart < deck.startSec - 3 ? smart : 0;
+            deck.startSec = fallbackStart;
+            deck.hasAdjustedForDuration = true;
+            this.callbacks.onStartResolved?.(fallbackStart);
+            this.callbacks.onBufferingChange?.(true);
+            deck.player?.unMute?.();
+            deck.player?.setVolume?.(this.volume);
+            deck.player?.seekTo?.(fallbackStart, true);
+            deck.player?.playVideo?.();
+            this.startAutoplayWatchdog(deck, deck.videoId);
+            return;
+          } catch {
+            // Fall through to normal ended handling
+          }
+        }
+        deck.wantPlay = false;
+        this.clearTimer();
+        this.clearWatchdog();
+        this.callbacks.onBufferingChange?.(false);
+        this.callbacks.onPlayingChange?.(false);
+        this.callbacks.onClipEnded?.();
+        return;
+      }
       this.callbacks.onBufferingChange?.(false);
       this.callbacks.onPlayingChange?.(false);
-      if (state === 0) {
-        this.clearTimer();
-        this.callbacks.onClipEnded?.();
-      }
     }
   }
 
   private async ensureDecks(): Promise<boolean> {
-    if (this.decks[0].player && this.decks[1].player) return true;
+    if (this.singleDeckMode) {
+      if (this.decks[0].player) return true;
+    } else if (this.decks[0].player && this.decks[1].player) {
+      return true;
+    }
     if (this.readyPromise) {
       await this.readyPromise;
       return Boolean(this.decks[0].player);
@@ -320,12 +533,19 @@ export class YouTubeAudioEngine {
       if (!host) return;
 
       const id0 = `${this.mountId}-deck-0`;
-      const id1 = `${this.mountId}-deck-1`;
       if (!document.getElementById(id0)) {
         const d0 = document.createElement('div');
         d0.id = id0;
         host.appendChild(d0);
       }
+
+      if (this.singleDeckMode) {
+        // Mobile Safari/Chrome grants unmuted autoplay unlock PER-IFRAME: lock permanently onto Deck 0!
+        await this.createDeckPlayer(this.decks[0], id0);
+        return;
+      }
+
+      const id1 = `${this.mountId}-deck-1`;
       if (!document.getElementById(id1)) {
         const d1 = document.createElement('div');
         d1.id = id1;
@@ -343,11 +563,16 @@ export class YouTubeAudioEngine {
   }
 
   /**
-   * Silently pre-buffer a future track muted on the standby deck (during playback or during the 1.85s vinyl swap!)
-   * so switching to it launches with near-zero latency.
+   * Silently pre-buffer a future track muted on the standby deck (desktop only!)
+   * Mobile browsers stay strictly on unlocked Deck 0 so iOS Safari never drops media permission across iframe swaps.
    */
-  async preloadTrack(videoId: string, mode: PlayOffsetMode, isCover: boolean) {
-    if (!videoId || this.destroyed) return;
+  async preloadTrack(
+    videoId: string,
+    mode: PlayOffsetMode,
+    isCover: boolean,
+    knownDuration?: number | null
+  ) {
+    if (!videoId || this.destroyed || this.singleDeckMode) return;
     const ok = await this.ensureDecks();
     if (!ok || this.destroyed) return;
 
@@ -361,14 +586,18 @@ export class YouTubeAudioEngine {
     }
 
     this.clearDeckPrimeTimer(deck);
-    const initialStart = defaultInitialStart(mode);
+    const hasKnownDur =
+      typeof knownDuration === 'number' && Number.isFinite(knownDuration) && knownDuration > 0;
+    const initialStart = resolveInitialStart(mode, isCover, knownDuration);
     deck.videoId = videoId;
     deck.mode = mode;
     deck.isCover = isCover;
     deck.startSec = initialStart;
-    deck.hasAdjustedForDuration = mode === 'intro';
+    deck.hasAdjustedForDuration = hasKnownDur || mode === 'intro';
     deck.preloading = true;
     deck.primed = false;
+    deck.startedPlayingAt = 0;
+    deck.earlyEndedRetried = false;
 
     try {
       deck.player.mute();
@@ -409,9 +638,12 @@ export class YouTubeAudioEngine {
     mode: PlayOffsetMode,
     isCover: boolean,
     durationSeconds: number | null,
-    lockedStartSeconds?: number | null
+    lockedStartSeconds?: number | null,
+    knownDuration?: number | null
   ) {
     this.clearTimer();
+    this.clearWatchdog();
+    this.callbacks.onAutoplayBlocked?.(false);
     this.activeClipDuration = durationSeconds;
 
     const ok = await this.ensureDecks();
@@ -419,16 +651,27 @@ export class YouTubeAudioEngine {
 
     const active = this.activeDeck;
     const standby = this.standbyDeck;
+    const hasKnownDur =
+      typeof knownDuration === 'number' && Number.isFinite(knownDuration) && knownDuration > 0;
 
     // FAST PATH A: Same track already loaded on active deck (Replay / Extend +3s/+5s/+10s / Resume!)
     // ZERO loadVideoById reload -> instant seekTo + playVideo!
     if (active.player && active.videoId === videoId) {
+      const needAdjust = hasKnownDur && (!active.hasAdjustedForDuration || active.mode !== mode);
       const targetStart =
-        typeof lockedStartSeconds === 'number' ? lockedStartSeconds : active.startSec;
+        typeof lockedStartSeconds === 'number'
+          ? lockedStartSeconds
+          : needAdjust
+            ? computeSmartStartSeconds(knownDuration, mode, isCover)
+            : active.startSec;
       active.startSec = targetStart;
       active.mode = mode;
       active.isCover = isCover;
       active.hasAdjustedForDuration = true;
+      active.wantPlay = true;
+      active.cuedRetryCount = 0;
+      active.startedPlayingAt = 0;
+      active.earlyEndedRetried = false;
       this.callbacks.onStartResolved?.(targetStart);
       try {
         if (active.player.getPlayerState?.() !== 1) {
@@ -438,10 +681,11 @@ export class YouTubeAudioEngine {
         standby.player?.mute?.();
         active.player.unMute?.();
         active.player.setVolume?.(this.volume);
-        if (durationSeconds !== null || typeof lockedStartSeconds === 'number') {
+        if (durationSeconds !== null || typeof lockedStartSeconds === 'number' || needAdjust) {
           active.player.seekTo(targetStart, true);
         }
         active.player.playVideo();
+        this.startAutoplayWatchdog(active, videoId);
       } catch {
         this.callbacks.onBufferingChange?.(false);
         this.callbacks.onPlayingChange?.(false);
@@ -449,11 +693,12 @@ export class YouTubeAudioEngine {
       return;
     }
 
-    // FAST PATH B: Track is ALREADY primed (or mid-preloading) on Standby Deck -> Instant A/B Deck Swap!
-    if (standby.player && standby.videoId === videoId && (standby.primed || standby.preloading)) {
+    // FAST PATH B (Desktop Dual-Deck Only): Track is ALREADY primed on Standby Deck -> Instant A/B Deck Swap!
+    if (!this.singleDeckMode && standby.player && standby.videoId === videoId && (standby.primed || standby.preloading)) {
       this.clearDeckPrimeTimer(standby);
       // Silence old active deck first
       try {
+        active.wantPlay = false;
         active.player?.pauseVideo?.();
         active.player?.mute?.();
       } catch {
@@ -465,9 +710,16 @@ export class YouTubeAudioEngine {
       const nowActive = this.activeDeck;
       nowActive.preloading = false;
       nowActive.primed = false;
+      nowActive.wantPlay = true;
+      nowActive.cuedRetryCount = 0;
+      nowActive.startedPlayingAt = 0;
+      nowActive.earlyEndedRetried = false;
 
       if (typeof lockedStartSeconds === 'number') {
         nowActive.startSec = lockedStartSeconds;
+        nowActive.hasAdjustedForDuration = true;
+      } else if (hasKnownDur && !nowActive.hasAdjustedForDuration) {
+        nowActive.startSec = computeSmartStartSeconds(knownDuration, mode, isCover);
         nowActive.hasAdjustedForDuration = true;
       }
       this.callbacks.onStartResolved?.(nowActive.startSec);
@@ -485,6 +737,7 @@ export class YouTubeAudioEngine {
         }
         nowActive.player.playVideo();
         if (alreadyPlaying) {
+          nowActive.startedPlayingAt = performance.now();
           this.callbacks.onBufferingChange?.(false);
           this.callbacks.onPlayingChange?.(true);
           if (this.activeClipDuration && this.activeClipDuration > 0 && this.clipTimer === null) {
@@ -493,6 +746,8 @@ export class YouTubeAudioEngine {
               this.callbacks.onClipEnded?.();
             }, this.activeClipDuration * 1000);
           }
+        } else {
+          this.startAutoplayWatchdog(nowActive, videoId);
         }
       } catch {
         this.callbacks.onBufferingChange?.(false);
@@ -501,16 +756,22 @@ export class YouTubeAudioEngine {
       return;
     }
 
-    // PATH C: Cold load on active deck
+    // PATH C: Load directly on active Deck (always Deck 0 on Mobile -> preserves iOS Safari per-iframe unlock!)
     const initialStart =
-      typeof lockedStartSeconds === 'number' ? lockedStartSeconds : defaultInitialStart(mode);
+      typeof lockedStartSeconds === 'number'
+        ? lockedStartSeconds
+        : resolveInitialStart(mode, isCover, knownDuration);
     active.videoId = videoId;
     active.mode = mode;
     active.isCover = isCover;
     active.startSec = initialStart;
-    active.hasAdjustedForDuration = typeof lockedStartSeconds === 'number' || mode === 'intro';
+    active.hasAdjustedForDuration = typeof lockedStartSeconds === 'number' || hasKnownDur || mode === 'intro';
     active.preloading = false;
     active.primed = false;
+    active.wantPlay = true;
+    active.cuedRetryCount = 0;
+    active.startedPlayingAt = 0;
+    active.earlyEndedRetried = false;
 
     this.callbacks.onStartResolved?.(initialStart);
     this.callbacks.onBufferingChange?.(true);
@@ -524,6 +785,9 @@ export class YouTubeAudioEngine {
         startSeconds: initialStart,
         suggestedQuality: 'small',
       });
+      // Kick playVideo() right after loadVideoById for mobile WebKit where loadVideoById can land in CUED (5)
+      active.player.playVideo?.();
+      this.startAutoplayWatchdog(active, videoId);
     } catch {
       this.callbacks.onBufferingChange?.(false);
       this.callbacks.onPlayingChange?.(false);
@@ -532,6 +796,8 @@ export class YouTubeAudioEngine {
 
   pause() {
     this.clearTimer();
+    this.clearWatchdog();
+    this.activeDeck.wantPlay = false;
     try {
       this.activeDeck.player?.pauseVideo?.();
     } catch {
@@ -543,9 +809,11 @@ export class YouTubeAudioEngine {
 
   stop() {
     this.clearTimer();
+    this.clearWatchdog();
     for (const d of this.decks) {
       this.clearDeckPrimeTimer(d);
       d.preloading = false;
+      d.wantPlay = false;
       try {
         d.player?.stopVideo?.();
       } catch {
@@ -568,6 +836,7 @@ export class YouTubeAudioEngine {
   destroy() {
     this.destroyed = true;
     this.clearTimer();
+    this.clearWatchdog();
     for (const d of this.decks) {
       this.clearDeckPrimeTimer(d);
       try {
