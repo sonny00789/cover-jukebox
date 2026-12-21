@@ -136,6 +136,10 @@ export class YouTubeAudioEngine {
     return this.decks[this.activeIdx === 0 ? 1 : 0];
   }
 
+  getActiveVideoId(): string {
+    return this.activeDeck.videoId;
+  }
+
   private clearDeckPrimeTimer(deck: DeckSlot) {
     if (deck.primePauseTimer !== null) {
       window.clearTimeout(deck.primePauseTimer);
@@ -467,18 +471,29 @@ export class YouTubeAudioEngine {
         nowActive.hasAdjustedForDuration = true;
       }
       this.callbacks.onStartResolved?.(nowActive.startSec);
+      const alreadyPlaying = nowActive.player.getPlayerState?.() === 1;
       // Signal buffering immediately until YT fires PLAYING (state=1) so UI/tonearm never sees a false pause gap!
-      if (nowActive.player.getPlayerState?.() !== 1) {
+      if (!alreadyPlaying) {
         this.callbacks.onBufferingChange?.(true);
       }
 
       try {
         nowActive.player.unMute?.();
         nowActive.player.setVolume?.(this.volume);
-        if (typeof lockedStartSeconds === 'number') {
-          nowActive.player.seekTo(lockedStartSeconds, true);
+        if (typeof lockedStartSeconds === 'number' || alreadyPlaying) {
+          nowActive.player.seekTo(nowActive.startSec, true);
         }
         nowActive.player.playVideo();
+        if (alreadyPlaying) {
+          this.callbacks.onBufferingChange?.(false);
+          this.callbacks.onPlayingChange?.(true);
+          if (this.activeClipDuration && this.activeClipDuration > 0 && this.clipTimer === null) {
+            this.clipTimer = window.setTimeout(() => {
+              this.pause();
+              this.callbacks.onClipEnded?.();
+            }, this.activeClipDuration * 1000);
+          }
+        }
       } catch {
         this.callbacks.onBufferingChange?.(false);
         this.callbacks.onPlayingChange?.(false);

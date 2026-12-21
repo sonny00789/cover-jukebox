@@ -68,7 +68,7 @@ import {
   MechanicalQuizOptionDrum,
   getCleanJpTitle,
 } from './components/SplitFlapDrum';
-import { renderResultCardDataUrl } from './utils/resultCardCanvas';
+import { renderResultCardDataUrl, type PartyStandingEntry } from './utils/resultCardCanvas';
 
 const STORAGE_KEY = 'whos_cover_prefs_v5';
 const LANG_KEY = 'whos_cover_lang_v2';
@@ -198,6 +198,9 @@ interface PartyPlayer {
   score: number;
   answeredCurrent: boolean;
   lastCorrect?: boolean;
+  accuracy?: number;
+  correctCount?: number;
+  maxCombo?: number;
 }
 
 export default function App() {
@@ -281,7 +284,11 @@ export default function App() {
 
   // View & modals
   const [screen, setScreen] = useState<'lobby' | 'party_room' | 'playing' | 'result'>('lobby');
+  const screenRef = useRef(screen);
+  screenRef.current = screen;
   const [playMode, setPlayMode] = useState<'solo' | 'party'>('solo');
+  const playModeRef = useRef(playMode);
+  playModeRef.current = playMode;
   const [showTour, setShowTour] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
     if (new URLSearchParams(window.location.search).get('room')) return false;
@@ -295,6 +302,7 @@ export default function App() {
   const [talentQuery, setTalentQuery] = useState('');
   const [showTalentPicker, setShowTalentPicker] = useState(false);
   const [showAbout, setShowAbout] = useState(false);
+  const [resultRightTab, setResultRightTab] = useState<'standings' | 'setlist'>('standings');
 
   // Lobby Jukebox + Anatomy 3D 7-stage mechanical record-changer state
   const [lobbyTrack, setLobbyTrack] = useState<CoverSong | null>(null);
@@ -309,11 +317,21 @@ export default function App() {
 
   // Quiz state
   const [questions, setQuestions] = useState<QuizQuestion[]>([]);
+  const questionsRef = useRef<QuizQuestion[]>([]);
+  questionsRef.current = questions;
   const [backupPool, setBackupPool] = useState<CoverSong[]>([]);
+  const backupPoolRef = useRef<CoverSong[]>([]);
+  backupPoolRef.current = backupPool;
   const [currentIndex, setCurrentIndex] = useState(0);
+  const currentIndexRef = useRef(0);
+  currentIndexRef.current = currentIndex;
   const [clipStage, setClipStage] = useState(0);
+  const clipStageRef = useRef(0);
+  clipStageRef.current = clipStage;
   const [chosenId, setChosenId] = useState<string | null>(null);
   const [isRevealed, setIsRevealed] = useState(false);
+  const isRevealedRef = useRef(false);
+  isRevealedRef.current = isRevealed;
   const [score, setScore] = useState(0);
   const [combo, setCombo] = useState(0);
   const [maxCombo, setMaxCombo] = useState(0);
@@ -338,7 +356,10 @@ export default function App() {
   playerNameRef.current = playerName;
   const [roomCode, setRoomCode] = useState('');
   const [joinCodeInput, setJoinCodeInput] = useState('');
+  const [activeAudioVideoId, setActiveAudioVideoId] = useState('');
   const [isHost, setIsHost] = useState(false);
+  const isHostRef = useRef(false);
+  isHostRef.current = isHost;
   const [partyPlayers, setPartyPlayers] = useState<PartyPlayer[]>([]);
   const partyPlayersRef = useRef<PartyPlayer[]>([]);
   partyPlayersRef.current = partyPlayers;
@@ -700,9 +721,163 @@ export default function App() {
 
   const currentQuestion = questions[currentIndex] || null;
 
+  const applyQuestionTransition = (
+    nextIdx: number,
+    overrideQuestions?: QuizQuestion[],
+    overrideSettings?: GameSettings
+  ) => {
+    clearSwapTimer();
+    engineRef.current?.pause();
+    setAudioNotice(null);
+
+    const qs = overrideQuestions ?? questionsRef.current;
+    const activeSettings = overrideSettings ?? settingsRef.current;
+
+    // If a Party Guest hadn't answered the previous question before Host advanced, log a missed entry cleanly
+    const prevIdx = currentIndexRef.current;
+    if (
+      screenRef.current === 'playing' &&
+      prevIdx >= 0 &&
+      prevIdx < nextIdx &&
+      !isRevealedRef.current &&
+      qs[prevIdx]
+    ) {
+      const skippedQ = qs[prevIdx];
+      const elapsedMs = Math.max(80, Math.round(performance.now() - questionStartTsRef.current));
+      setCombo(0);
+      setRecords((prev) => {
+        if (prev.some((r) => r.question.answer.id === skippedQ.answer.id)) return prev;
+        return [
+          ...prev,
+          {
+            question: skippedQ,
+            chosenId: null,
+            isCorrect: false,
+            pointsEarned: 0,
+            stageUsed: clipStageRef.current,
+            responseMs: elapsedMs,
+          },
+        ];
+      });
+    }
+
+    if (nextIdx >= qs.length) {
+      setIsSwapping(false);
+      setResultRightTab(playModeRef.current === 'party' ? 'standings' : 'setlist');
+      screenRef.current = 'result';
+      setScreen('result');
+      return;
+    }
+
+    currentIndexRef.current = nextIdx;
+    clipStageRef.current = 0;
+    isRevealedRef.current = false;
+    setCurrentIndex(nextIdx);
+    setClipStage(0);
+    setChosenId(null);
+    setIsRevealed(false);
+    setTimeLeft(activeSettings.timeLimit);
+    questionStartTsRef.current = performance.now();
+    lockedStartRef.current = null;
+    setResolvedStartSec(null);
+    if (playModeRef.current === 'party') {
+      setPartyPlayers((prev) => prev.map((p) => ({ ...p, answeredCurrent: false })));
+    }
+
+    const nextAns = qs[nextIdx].answer;
+    const playOffset = activeSettings.playOffset;
+    engineRef.current?.preloadTrack(nextAns.id, playOffset, nextAns.type === 'cover');
+
+    scheduleAudioAfterSwap(() => {
+      questionStartTsRef.current = performance.now();
+      setActiveAudioVideoId(nextAns.id);
+      engineRef.current?.playSmartClip(
+        nextAns.id,
+        playOffset,
+        nextAns.type === 'cover',
+        CLIP_STAGES[0].sec,
+        null
+      );
+      const followingQ = qs[nextIdx + 1];
+      if (followingQ) {
+        schedulePreload(followingQ.answer, playOffset, 500);
+      }
+    }, screenRef.current === 'playing');
+  };
+
+  const replaceQuestionAuthoritative = (
+    idx: number,
+    expectedVideoId: string,
+    reasonCode: number
+  ): boolean => {
+    const curQs = questionsRef.current;
+    const curQ = curQs[idx];
+    if (!curQ || curQ.answer.id !== expectedVideoId) return false;
+    const pool = backupPoolRef.current;
+    if (pool.length === 0) return false;
+
+    const nextSong = pool[0];
+    const remainingPool = pool.slice(1);
+    backupPoolRef.current = remainingPool;
+    setBackupPool(remainingPool);
+
+    const distractors = curQ.options.filter(
+      (o) => o.id !== curQ.answer.id && o.id !== nextSong.id
+    );
+    const replacementQ: QuizQuestion = {
+      answer: nextSong,
+      options: shuffle([nextSong, ...distractors.slice(0, 3)]),
+    };
+
+    const updatedQs = [...curQs];
+    updatedQs[idx] = replacementQ;
+    questionsRef.current = updatedQs;
+    setQuestions(updatedQs);
+
+    if (playModeRef.current === 'party' && isHostRef.current && transportRef.current) {
+      transportRef.current.send({
+        type: 'REPLACE_QUESTION',
+        questionIndex: idx,
+        question: replacementQ,
+        reasonCode,
+      });
+    }
+
+    if (screenRef.current === 'playing' && currentIndexRef.current === idx) {
+      clearSwapTimer();
+      engineRef.current?.pause();
+      clipStageRef.current = 0;
+      isRevealedRef.current = false;
+      setClipStage(0);
+      setChosenId(null);
+      setIsRevealed(false);
+      setTimeLeft(settingsRef.current.timeLimit);
+      questionStartTsRef.current = performance.now();
+      lockedStartRef.current = null;
+      setResolvedStartSec(null);
+      setAudioNotice(`Embed blocked (${reasonCode}) — auto-switched track.`);
+      if (playModeRef.current === 'party') {
+        setPartyPlayers((prev) => prev.map((p) => ({ ...p, answeredCurrent: false })));
+      }
+      setActiveAudioVideoId(nextSong.id);
+      engineRef.current?.playSmartClip(
+        nextSong.id,
+        settingsRef.current.playOffset,
+        nextSong.type === 'cover',
+        CLIP_STAGES[0].sec,
+        null
+      );
+    }
+    return true;
+  };
+
   useEffect(() => {
     engineRef.current?.setCallbacks({
-      onPlayingChange: (p) => setIsPlaying(p),
+      onPlayingChange: (p) => {
+        setIsPlaying(p);
+        const curId = engineRef.current?.getActiveVideoId();
+        if (curId) setActiveAudioVideoId(curId);
+      },
       onBufferingChange: (b) => setIsBuffering(b),
       onClipEnded: () => {
         setIsPlaying(false);
@@ -715,42 +890,34 @@ export default function App() {
         lockedStartRef.current = sec;
         setResolvedStartSec(sec);
       },
-      onError: (code) => {
+      onError: (code, failedVideoId) => {
         if ((screen === 'lobby' || screen === 'party_room') && catalog) {
           spinRandomLobbyTrack(catalog, true);
           return;
         }
-        if (screen === 'playing' && !isRevealed && backupPool.length > 0 && currentQuestion) {
-          const nextSong = backupPool[0];
-          setBackupPool(backupPool.slice(1));
-          setAudioNotice(`Embed blocked (${code}) — auto-switched track.`);
-          setQuestions((prev) => {
-            const copy = [...prev];
-            const distractors = copy[currentIndex].options.filter(
-              (o) => o.id !== copy[currentIndex].answer.id && o.id !== nextSong.id
-            );
-            copy[currentIndex] = {
-              answer: nextSong,
-              options: shuffle([nextSong, ...distractors.slice(0, 3)]),
-            };
-            return copy;
-          });
-          setClipStage(0);
-          lockedStartRef.current = null;
-          setResolvedStartSec(null);
-          engineRef.current?.playSmartClip(
-            nextSong.id,
-            settings.playOffset,
-            nextSong.type === 'cover',
-            CLIP_STAGES[0].sec,
-            null
-          );
-        } else {
-          setAudioNotice(`Playback unavailable (${code}) — skip or reveal.`);
+        if (screen === 'playing' && !isRevealed && currentQuestion) {
+          const targetVid = failedVideoId || currentQuestion.answer.id;
+          // In Party mode, Guests MUST ask Host for an authoritative replacement so all players keep identical options!
+          if (playMode === 'party' && !isHost) {
+            engineRef.current?.pause();
+            setAudioNotice(`Embed blocked (${code}) — syncing replacement track…`);
+            transportRef.current?.send({
+              type: 'TRACK_ERROR',
+              questionIndex: currentIndex,
+              videoId: targetVid,
+              errorCode: code,
+              playerId,
+            });
+            return;
+          }
+          if (replaceQuestionAuthoritative(currentIndex, targetVid, code)) {
+            return;
+          }
         }
+        setAudioNotice(`Playback unavailable (${code}) — skip or reveal.`);
       },
     });
-  }, [backupPool, catalog, currentIndex, currentQuestion, isRevealed, screen, settings.playOffset]);
+  }, [backupPool, catalog, currentIndex, currentQuestion, isHost, isRevealed, playMode, playerId, screen, settings.playOffset]);
 
   useEffect(() => {
     if (screen !== 'playing' || isRevealed || timeLeft === null || isSwapping) return;
@@ -784,14 +951,14 @@ export default function App() {
           e.preventDefault();
           handleAnswer(currentQuestion.options[idx].id);
         }
-      } else if (e.key === 'Enter') {
+      } else if (e.key === 'Enter' && (playMode !== 'party' || isHost)) {
         e.preventDefault();
         handleNextQuestion();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [screen, currentQuestion, isRevealed, currentIndex, questions.length, clipStage, combo, score]);
+  }, [screen, currentQuestion, isRevealed, currentIndex, questions.length, clipStage, combo, score, playMode, isHost]);
 
   const buildQuiz = (): { qs: QuizQuestion[]; backups: CoverSong[] } | null => {
     if (!catalog || filteredSongs.length < 4) return null;
@@ -956,14 +1123,34 @@ export default function App() {
 
     if (playMode === 'party' && transportRef.current) {
       const nextScore = score + earned;
+      const nextCorrectCount = records.filter((r) => r.isCorrect).length + (isCorrect ? 1 : 0);
+      const nextTotalAnswered = records.length + 1;
+      const nextAcc = Math.round((nextCorrectCount / nextTotalAnswered) * 100);
+      const nextMaxCombo = Math.max(maxCombo, newCombo);
       setPartyPlayers((prev) =>
         prev.map((p) =>
           p.id === playerId
-            ? { ...p, score: nextScore, answeredCurrent: true, lastCorrect: isCorrect }
+            ? {
+                ...p,
+                score: nextScore,
+                answeredCurrent: true,
+                lastCorrect: isCorrect,
+                accuracy: nextAcc,
+                correctCount: nextCorrectCount,
+                maxCombo: nextMaxCombo,
+              }
             : p
         )
       );
-      transportRef.current.send({ type: 'ANSWERED', playerId, isCorrect, score: nextScore });
+      transportRef.current.send({
+        type: 'ANSWERED',
+        playerId,
+        isCorrect,
+        score: nextScore,
+        accuracy: nextAcc,
+        correctCount: nextCorrectCount,
+        maxCombo: nextMaxCombo,
+      });
     }
   };
 
@@ -975,45 +1162,13 @@ export default function App() {
   };
 
   const handleNextQuestion = () => {
-    engineRef.current?.pause();
-    setAudioNotice(null);
-    if (currentIndex + 1 >= questions.length) {
-      setScreen('result');
-      return;
-    }
+    // In Party mode, ONLY Host controls advancing tracks so all guests stay 100% synchronized!
+    if (playMode === 'party' && !isHost) return;
     const nextIdx = currentIndex + 1;
-    setCurrentIndex(nextIdx);
-    setClipStage(0);
-    setChosenId(null);
-    setIsRevealed(false);
-    setTimeLeft(settings.timeLimit);
-    questionStartTsRef.current = performance.now();
-    lockedStartRef.current = null;
-    setResolvedStartSec(null);
-
-    const nextAns = questions[nextIdx].answer;
-    if (playMode === 'party') {
-      setPartyPlayers((prev) => prev.map((p) => ({ ...p, answeredCurrent: false })));
-      if (isHost) transportRef.current?.send({ type: 'NEXT_QUESTION', questionIndex: nextIdx });
+    if (playMode === 'party' && isHost) {
+      transportRef.current?.send({ type: 'NEXT_QUESTION', questionIndex: nextIdx });
     }
-
-    // Ensure next question is actively buffered on standby deck during the 1.85s mechanical vinyl swap!
-    engineRef.current?.preloadTrack(nextAns.id, settings.playOffset, nextAns.type === 'cover');
-
-    scheduleAudioAfterSwap(() => {
-      questionStartTsRef.current = performance.now();
-      engineRef.current?.playSmartClip(
-        nextAns.id,
-        settings.playOffset,
-        nextAns.type === 'cover',
-        CLIP_STAGES[0].sec,
-        null
-      );
-      const followingQ = questions[nextIdx + 1];
-      if (followingQ) {
-        schedulePreload(followingQ.answer, settings.playOffset, 500);
-      }
-    });
+    applyQuestionTransition(nextIdx);
   };
 
   const openPartyEntryModal = (
@@ -1274,7 +1429,30 @@ export default function App() {
           if (hostFlag) sendRoomSnapshot(transport);
         } else if (msg.type === 'START_SYNC' && msg.payload?.questions) {
           const syncedQs: QuizQuestion[] = msg.payload.questions;
-          if (msg.settings) setSettings((s) => ({ ...s, ...msg.settings }));
+          const nextSettings: GameSettings = msg.settings
+            ? {
+                ...settingsRef.current,
+                ...msg.settings,
+                maxPlayers: Math.max(
+                  2,
+                  Math.min(20, Number(msg.settings.maxPlayers) || settingsRef.current.maxPlayers)
+                ),
+              }
+            : settingsRef.current;
+          settingsRef.current = nextSettings;
+          if (msg.settings) setSettings(nextSettings);
+
+          clearSwapTimer();
+          engineRef.current?.pause();
+          setIsSwapping(false);
+          setPlayMode('party');
+          playModeRef.current = 'party';
+
+          questionsRef.current = syncedQs;
+          backupPoolRef.current = [];
+          currentIndexRef.current = 0;
+          clipStageRef.current = 0;
+          isRevealedRef.current = false;
           setQuestions(syncedQs);
           setBackupPool([]);
           setCurrentIndex(0);
@@ -1285,14 +1463,27 @@ export default function App() {
           setCombo(0);
           setMaxCombo(0);
           setRecords([]);
-          setTimeLeft(msg.settings?.timeLimit ?? settings.timeLimit);
+          setAudioNotice(null);
+          setTimeLeft(nextSettings.timeLimit);
           questionStartTsRef.current = performance.now();
-          setPartyPlayers((prev) => prev.map((p) => ({ ...p, score: 0, answeredCurrent: false })));
+          setPartyPlayers((prev) =>
+            prev.map((p) => ({
+              ...p,
+              score: 0,
+              answeredCurrent: false,
+              lastCorrect: undefined,
+              accuracy: undefined,
+              correctCount: 0,
+              maxCombo: 0,
+            }))
+          );
+          screenRef.current = 'playing';
           setScreen('playing');
           lockedStartRef.current = null;
           setResolvedStartSec(null);
           const firstAns = syncedQs[0].answer;
-          const syncOffset = msg.settings?.playOffset || settings.playOffset;
+          const syncOffset = nextSettings.playOffset;
+          setActiveAudioVideoId(firstAns.id);
           engineRef.current?.playSmartClip(
             firstAns.id,
             syncOffset,
@@ -1307,18 +1498,55 @@ export default function App() {
           setPartyPlayers((prev) =>
             prev.map((p) =>
               p.id === msg.playerId
-                ? { ...p, score: msg.score ?? p.score, answeredCurrent: true, lastCorrect: msg.isCorrect }
+                ? {
+                    ...p,
+                    score: msg.score ?? p.score,
+                    answeredCurrent: true,
+                    lastCorrect: msg.isCorrect ?? p.lastCorrect,
+                    accuracy: typeof msg.accuracy === 'number' ? msg.accuracy : p.accuracy,
+                    correctCount:
+                      typeof msg.correctCount === 'number' ? msg.correctCount : p.correctCount,
+                    maxCombo: typeof msg.maxCombo === 'number' ? msg.maxCombo : p.maxCombo,
+                  }
                 : p
             )
           );
-        } else if (msg.type === 'NEXT_QUESTION' && typeof msg.questionIndex === 'number') {
-          setCurrentIndex(msg.questionIndex);
-          setClipStage(0);
-          setChosenId(null);
-          setIsRevealed(false);
-          setTimeLeft(settings.timeLimit);
-          questionStartTsRef.current = performance.now();
-          setPartyPlayers((prev) => prev.map((p) => ({ ...p, answeredCurrent: false })));
+        } else if (msg.type === 'NEXT_QUESTION' && typeof msg.questionIndex === 'number' && !hostFlag) {
+          applyQuestionTransition(msg.questionIndex);
+        } else if (msg.type === 'TRACK_ERROR' && hostFlag && typeof msg.questionIndex === 'number' && msg.videoId) {
+          replaceQuestionAuthoritative(msg.questionIndex, msg.videoId, Number(msg.errorCode || 150));
+        } else if (msg.type === 'REPLACE_QUESTION' && !hostFlag && typeof msg.questionIndex === 'number' && msg.question) {
+          const idx = msg.questionIndex;
+          const replacementQ: QuizQuestion = msg.question;
+          const updatedQs = [...questionsRef.current];
+          if (idx >= 0 && idx < updatedQs.length) {
+            updatedQs[idx] = replacementQ;
+            questionsRef.current = updatedQs;
+            setQuestions(updatedQs);
+          }
+          if (screenRef.current === 'playing' && currentIndexRef.current === idx) {
+            clearSwapTimer();
+            engineRef.current?.pause();
+            clipStageRef.current = 0;
+            isRevealedRef.current = false;
+            setClipStage(0);
+            setChosenId(null);
+            setIsRevealed(false);
+            setTimeLeft(settingsRef.current.timeLimit);
+            questionStartTsRef.current = performance.now();
+            lockedStartRef.current = null;
+            setResolvedStartSec(null);
+            setAudioNotice(`Embed blocked (${msg.reasonCode ?? 150}) — synced replacement track.`);
+            setPartyPlayers((prev) => prev.map((p) => ({ ...p, answeredCurrent: false })));
+            setActiveAudioVideoId(replacementQ.answer.id);
+            engineRef.current?.playSmartClip(
+              replacementQ.answer.id,
+              settingsRef.current.playOffset,
+              replacementQ.answer.type === 'cover',
+              CLIP_STAGES[0].sec,
+              null
+            );
+          }
         }
       },
       (status) => setPartyStatus(status),
@@ -1405,8 +1633,17 @@ export default function App() {
   };
 
   const startPartyGame = () => {
+    if (!isHost) return;
     const built = buildQuiz();
     if (!built) return;
+    clearSwapTimer();
+    engineRef.current?.pause();
+    setIsSwapping(false);
+    questionsRef.current = built.qs;
+    backupPoolRef.current = built.backups;
+    currentIndexRef.current = 0;
+    clipStageRef.current = 0;
+    isRevealedRef.current = false;
     setQuestions(built.qs);
     setBackupPool(built.backups);
     setCurrentIndex(0);
@@ -1417,14 +1654,27 @@ export default function App() {
     setCombo(0);
     setMaxCombo(0);
     setRecords([]);
+    setAudioNotice(null);
     setTimeLeft(settings.timeLimit);
     questionStartTsRef.current = performance.now();
-    setPartyPlayers((prev) => prev.map((p) => ({ ...p, score: 0, answeredCurrent: false })));
+    setPartyPlayers((prev) =>
+      prev.map((p) => ({
+        ...p,
+        score: 0,
+        answeredCurrent: false,
+        lastCorrect: undefined,
+        accuracy: undefined,
+        correctCount: 0,
+        maxCombo: 0,
+      }))
+    );
+    screenRef.current = 'playing';
     setScreen('playing');
     transportRef.current?.send({ type: 'START_SYNC', payload: { questions: built.qs }, settings });
     lockedStartRef.current = null;
     setResolvedStartSec(null);
     const firstAns = built.qs[0].answer;
+    setActiveAudioVideoId(firstAns.id);
     engineRef.current?.playSmartClip(
       firstAns.id,
       settings.playOffset,
@@ -1482,6 +1732,70 @@ export default function App() {
     }
   };
 
+  const correctCount = records.filter((r) => r.isCorrect).length;
+  const accuracy = records.length ? Math.round((correctCount / records.length) * 100) : 0;
+
+  // Broadcast final score & accuracy upon entering Party Result screen so everyone's leaderboard is 100% synced
+  useEffect(() => {
+    if (screen !== 'result' || playMode !== 'party') return;
+    setResultRightTab('standings');
+    setPartyPlayers((prev) =>
+      prev.map((p) =>
+        p.id === playerId
+          ? { ...p, score, accuracy, correctCount, maxCombo }
+          : p
+      )
+    );
+    transportRef.current?.send({
+      type: 'ANSWERED',
+      playerId,
+      score,
+      accuracy,
+      correctCount,
+      maxCombo,
+    });
+  }, [screen, playMode, playerId, score, accuracy, correctCount, maxCombo]);
+
+  const isPartyResult = playMode === 'party' && partyPlayers.length > 0;
+
+  const partyStandings: PartyStandingEntry[] = useMemo(() => {
+    if (!isPartyResult) return [];
+    const normalized = partyPlayers.map((p) =>
+      p.id === playerId
+        ? { ...p, score, accuracy }
+        : p
+    );
+    const sorted = [...normalized].sort((a, b) => {
+      if (b.score !== a.score) return b.score - a.score;
+      const accDiff = (b.accuracy ?? -1) - (a.accuracy ?? -1);
+      if (accDiff !== 0) return accDiff;
+      if (a.isHost !== b.isHost) return a.isHost ? -1 : 1;
+      return a.name.localeCompare(b.name);
+    });
+    let lastScore: number | null = null;
+    let currentRank = 1;
+    return sorted.map((p, idx) => {
+      if (lastScore === null || p.score < lastScore) {
+        currentRank = idx + 1;
+        lastScore = p.score;
+      }
+      return {
+        id: p.id,
+        name: p.name,
+        score: p.score,
+        rank: currentRank,
+        accuracy: p.accuracy,
+        isHost: p.isHost,
+        isSelf: p.id === playerId,
+      };
+    });
+  }, [isPartyResult, partyPlayers, playerId, score, accuracy]);
+
+  const myPartyStanding = useMemo(
+    () => partyStandings.find((s) => s.isSelf) || null,
+    [partyStandings]
+  );
+
   const downloadResultCard = async () => {
     const cCount = records.filter((r) => r.isCorrect).length;
     const acc = records.length ? Math.round((cCount / records.length) * 100) : 0;
@@ -1498,6 +1812,10 @@ export default function App() {
         ? `${branchLabel} · ${settings.genFilter}`
         : branchLabel;
 
+    const myRank = myPartyStanding?.rank ?? 1;
+    const totalP = partyStandings.length;
+    const cleanSelfName = cleanPlayerName(playerName) || (isHost ? 'Host' : 'Player');
+
     const dataUrl = await renderResultCardDataUrl({
       lang: uiLang,
       rankTitle: rank.title,
@@ -1511,6 +1829,21 @@ export default function App() {
           ? `${window.location.origin}${window.location.pathname}`
           : undefined,
       records,
+      party:
+        isPartyResult && totalP > 0
+          ? {
+              roomCode: roomCode || 'PARTY',
+              playerName: cleanSelfName,
+              myRank,
+              totalPlayers: totalP,
+              standings: partyStandings,
+              subtitle: t.partyCardSubtitle(roomCode || 'PARTY', totalP),
+              rankBanner: t.partyRankBanner(myRank, totalP),
+              championTag: t.partyChampionTag,
+              standingsTitle: t.partyCardStandingsTitle(roomCode || 'PARTY'),
+              youTag: t.partyYouTag,
+            }
+          : undefined,
       labels: {
         totalScore: t.totalScore,
         accuracy: t.cardAccShort,
@@ -1530,12 +1863,11 @@ export default function App() {
     if (!dataUrl) return;
     const a = document.createElement('a');
     a.href = dataUrl;
-    a.download = `whos-cover-${score}.png`;
+    a.download = isPartyResult
+      ? `whos-cover-party-rank${myRank}-${score}.png`
+      : `whos-cover-${score}.png`;
     a.click();
   };
-
-  const correctCount = records.filter((r) => r.isCorrect).length;
-  const accuracy = records.length ? Math.round((correctCount / records.length) * 100) : 0;
 
   const genKnobOptions = useMemo(
     () => [
@@ -1865,7 +2197,13 @@ export default function App() {
       </header>
 
       {/* ==================== RESPONSIVE AUDIO-REACTIVE NEON ARCH JUKEBOX CABINET ==================== */}
-      <main className="w-full">
+      <main
+        className="w-full"
+        data-screen={screen}
+        data-question-index={currentIndex}
+        data-question-answer-id={currentQuestion?.answer.id || ''}
+        data-active-audio-id={activeAudioVideoId}
+      >
         <AudioReactiveArch isPlaying={visualPlaying}>
           {/* ---------- TIER 1: HUGE UPPER PROMOTIONAL SONG MARQUEE (Slot-Machine Cover Drum + Chrome Title-Strip Reel + Keys + Spectrum) ---------- */}
           <section
@@ -1984,8 +2322,11 @@ export default function App() {
                           ? handleNextQuestion()
                           : catalog && spinRandomLobbyTrack(catalog, true)
                       }
-                      disabled={screen !== 'playing' && (!catalog || isSwapping)}
-                      className="hw-key w-full py-1.5 sm:py-2 rounded-[5px] text-[12px] sm:text-[13px] font-black tracking-wider flex items-center justify-center gap-1 cursor-pointer disabled:opacity-50"
+                      disabled={
+                        (screen !== 'playing' && (!catalog || isSwapping)) ||
+                        (screen === 'playing' && playMode === 'party' && !isHost)
+                      }
+                      className="hw-key w-full py-1.5 sm:py-2 rounded-[5px] text-[12px] sm:text-[13px] font-black tracking-wider flex items-center justify-center gap-1 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
                     >
                       <SkipForward className="w-3.5 h-3.5" />
                       NEXT
@@ -2080,28 +2421,73 @@ export default function App() {
                   <span aria-hidden="true" className="pointer-events-none absolute bottom-1.5 left-1.5 w-[5px] h-[5px] rounded-full bg-slate-700 border border-slate-900 shadow-[0_0.5px_0_rgba(255,255,255,0.65)]" />
                   <span aria-hidden="true" className="pointer-events-none absolute bottom-1.5 right-1.5 w-[5px] h-[5px] rounded-full bg-slate-700 border border-slate-900 shadow-[0_0.5px_0_rgba(255,255,255,0.65)]" />
 
-                  {/* ZONE 1: Recessed Dark-Glass 45 RPM Vinyl Rank Showcase */}
+                  {/* ZONE 1: Recessed Dark-Glass 45 RPM Vinyl Rank Showcase (Differentiated Solo vs Party Placement!) */}
                   <div className="px-3 pt-2.5 pb-2">
                     <div className="rounded-[8px] bg-gradient-to-b from-[#0b1526] via-[#0f1d33] to-[#08101e] border border-slate-600/80 shadow-[inset_0_4px_12px_rgba(0,0,0,0.9),0_1px_0_rgba(255,255,255,0.6)] px-3.5 py-2.5 flex items-center gap-3.5">
                       {/* Multi-Groove Machined 45 RPM Vinyl Rank Disc */}
-                      <div className="relative w-[58px] h-[58px] rounded-full bg-[#080e18] border-2 border-[#8fa2ba] shadow-[0_4px_12px_rgba(0,0,0,0.9),inset_0_0_0_2px_#1e293b] flex items-center justify-center shrink-0 vinyl-spinning">
+                      <div
+                        className={`relative w-[58px] h-[58px] rounded-full bg-[#080e18] border-2 shadow-[0_4px_12px_rgba(0,0,0,0.9),inset_0_0_0_2px_#1e293b] flex items-center justify-center shrink-0 vinyl-spinning ${
+                          isPartyResult && myPartyStanding?.rank === 1
+                            ? 'border-[#d6be86]'
+                            : 'border-[#8fa2ba]'
+                        }`}
+                      >
                         <div className="absolute inset-[4px] rounded-full border border-slate-300/20" />
                         <div className="absolute inset-[8px] rounded-full border border-slate-300/18" />
                         <div className="absolute inset-[12px] rounded-full border border-slate-300/15" />
-                        <div className="w-[28px] h-[28px] rounded-full bg-gradient-to-br from-[#27c7ff] to-[#4f6bff] border border-[#dce6f2] shadow-inner flex items-center justify-center">
-                          <span className="text-[11px] font-black text-white leading-none drop-shadow-[0_1px_2px_rgba(0,0,0,0.6)]">
-                            {getRankTitle(accuracy, t.rankTitles).badge.replace(/\s*RANK/i, '')}
+                        <div
+                          className={`w-[28px] h-[28px] rounded-full border shadow-inner flex items-center justify-center ${
+                            isPartyResult && myPartyStanding?.rank === 1
+                              ? 'bg-gradient-to-br from-[#f2dfae] to-[#a98b4e] border-[#fff6dd]'
+                              : 'bg-gradient-to-br from-[#27c7ff] to-[#4f6bff] border-[#dce6f2]'
+                          }`}
+                        >
+                          <span
+                            className={`font-black leading-none ${
+                              isPartyResult && myPartyStanding && myPartyStanding.rank >= 10
+                                ? 'text-[9.5px]'
+                                : 'text-[11px]'
+                            } ${
+                              isPartyResult && myPartyStanding?.rank === 1
+                                ? 'text-[#1c1406]'
+                                : 'text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.6)]'
+                            }`}
+                          >
+                            {isPartyResult && myPartyStanding
+                              ? `#${myPartyStanding.rank}`
+                              : getRankTitle(accuracy, t.rankTitles).badge.replace(/\s*RANK/i, '')}
                           </span>
                         </div>
                       </div>
 
                       <div className="min-w-0 flex-1 text-left">
-                        <div className="inline-flex items-center gap-1.5 px-2.5 py-[3px] rounded-[4px] bg-gradient-to-b from-[#dce4ee] via-[#b4c0cf] to-[#8a97a9] border border-slate-900 shadow-[inset_0_1px_0_rgba(255,255,255,0.9)] text-[#0a1424] text-[10px] font-mono font-black tracking-wider uppercase">
-                          <Trophy className="w-3 h-3 text-[#0369a1]" />
-                          {getRankTitle(accuracy, t.rankTitles).badge}
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <div
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-[3px] rounded-[4px] border border-slate-900 shadow-[inset_0_1px_0_rgba(255,255,255,0.9)] text-[#0a1424] text-[10px] font-mono font-black tracking-wider uppercase ${
+                              isPartyResult && myPartyStanding?.rank === 1
+                                ? 'bg-gradient-to-b from-[#f5e5ba] via-[#d2b578] to-[#9b7f48]'
+                                : 'bg-gradient-to-b from-[#dce4ee] via-[#b4c0cf] to-[#8a97a9]'
+                            }`}
+                          >
+                            {isPartyResult && myPartyStanding?.rank === 1 ? (
+                              <Crown className="w-3 h-3 text-[#4a3510]" />
+                            ) : (
+                              <Trophy className="w-3 h-3 text-[#0369a1]" />
+                            )}
+                            {isPartyResult && myPartyStanding
+                              ? t.partyRankBanner(myPartyStanding.rank, partyStandings.length)
+                              : getRankTitle(accuracy, t.rankTitles).badge}
+                          </div>
+                          {isPartyResult && myPartyStanding?.rank === 1 && (
+                            <span className="px-1.5 py-[2px] rounded-[4px] bg-[#2a2110] border border-[#d6be86]/70 text-[#f3dfa8] text-[9.5px] font-black">
+                              {t.partyChampionTag}
+                            </span>
+                          )}
                         </div>
-                        <h2 className="text-lg sm:text-xl font-black text-[#f4f7fb] leading-snug mt-1">
-                          {getRankTitle(accuracy, t.rankTitles).title}
+                        <h2 className="text-base sm:text-lg font-black text-[#f4f7fb] leading-snug mt-1 truncate">
+                          {isPartyResult
+                            ? `${cleanPlayerName(playerName) || 'Player'} · ${getRankTitle(accuracy, t.rankTitles).title}`
+                            : getRankTitle(accuracy, t.rankTitles).title}
                         </h2>
                       </div>
                     </div>
@@ -2149,16 +2535,20 @@ export default function App() {
                         className="start-glass-bar w-full h-full rounded-[6px] text-xs sm:text-[13px] font-black tracking-wide inline-flex items-center justify-center gap-1.5 cursor-pointer"
                       >
                         <Download className="w-4 h-4 relative z-10" />
-                        <span className="relative z-10">{t.downloadCard}</span>
+                        <span className="relative z-10">
+                          {isPartyResult ? t.partyDownloadCard : t.downloadCard}
+                        </span>
                       </button>
                     </div>
                     <div className="grid grid-cols-2 gap-2">
                       <div className="hw-key-slot">
                         <button
-                          onClick={startSoloGame}
-                          className="hw-key w-full py-1.5 rounded-[5px] text-xs font-black inline-flex items-center justify-center gap-1 cursor-pointer"
+                          onClick={playMode === 'party' ? startPartyGame : startSoloGame}
+                          disabled={playMode === 'party' && !isHost}
+                          className="hw-key w-full py-1.5 rounded-[5px] text-xs font-black inline-flex items-center justify-center gap-1 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
                         >
-                          <RotateCcw className="w-3.5 h-3.5" /> {t.playAgain}
+                          <RotateCcw className="w-3.5 h-3.5" />{' '}
+                          {playMode === 'party' && !isHost ? t.waitingHost : t.playAgain}
                         </button>
                       </div>
                       <div className="hw-key-slot">
@@ -2585,21 +2975,32 @@ export default function App() {
 
                   <div className="cnc-groove" />
 
-                  {/* ZONE 3: Next-Track Radiant Glass Push-Bar (Revealed) OR Engraved Stage Reward Bar (Guessing) */}
+                  {/* ZONE 3: Next-Track Radiant Glass Push-Bar (Host/Solo Revealed) OR Waiting-for-Host OLED Bar (Party Guest Revealed) OR Stage Reward Bar */}
                   <div className="px-3 py-1.5">
                     {isRevealed ? (
-                      <div className="start-bezel-well w-full h-[40px]">
-                        <button
-                          onClick={handleNextQuestion}
-                          className="start-glass-bar w-full h-full rounded-[6px] text-xs sm:text-[13.5px] font-black tracking-wide flex items-center justify-center cursor-pointer"
-                        >
-                          <span className="relative z-10">
+                      playMode === 'party' && !isHost ? (
+                        <div className="h-[40px] rounded-[6px] bg-[#0e1625] border border-sky-400/45 shadow-[inset_0_2px_6px_rgba(0,0,0,0.9),0_1px_0_rgba(255,255,255,0.55)] px-3 flex items-center justify-center gap-2 text-xs font-black text-sky-300">
+                          <span className="w-[7px] h-[7px] rounded-full bg-[#38e2ff] animate-pulse shadow-[0_0_6px_#38e2ff]" />
+                          <span>
                             {currentIndex + 1 >= questions.length
-                              ? t.viewResults
-                              : t.nextQuestion(currentIndex + 2, questions.length)}
+                              ? t.waitingHostResults
+                              : t.waitingHostNext}
                           </span>
-                        </button>
-                      </div>
+                        </div>
+                      ) : (
+                        <div className="start-bezel-well w-full h-[40px]">
+                          <button
+                            onClick={handleNextQuestion}
+                            className="start-glass-bar w-full h-full rounded-[6px] text-xs sm:text-[13.5px] font-black tracking-wide flex items-center justify-center cursor-pointer"
+                          >
+                            <span className="relative z-10">
+                              {currentIndex + 1 >= questions.length
+                                ? t.viewResults
+                                : t.nextQuestion(currentIndex + 2, questions.length)}
+                            </span>
+                          </button>
+                        </div>
+                      )
                     ) : (
                       <div className="h-[34px] rounded-[6px] bg-[#0e1625] border border-slate-600/75 shadow-[inset_0_2px_6px_rgba(0,0,0,0.9),0_1px_0_rgba(255,255,255,0.55)] px-3 flex items-center justify-between text-[10.5px] font-mono">
                         <span className="text-sky-300 font-bold tracking-wider uppercase truncate">
@@ -2727,7 +3128,7 @@ export default function App() {
                 </div>
               )}
 
-              {/* 附圖8: ANALOG CNC BRUSHED-ALUMINUM SEEBURG TITLE-STRIP SETLIST RACK (Result Right Bay!) */}
+              {/* 附圖8: ANALOG CNC BRUSHED-ALUMINUM RESULT RIGHT BAY (Party Standings + Setlist Tabs | Solo Setlist) */}
               {screen === 'result' && (
                 <div className="cnc-faceplate w-full h-full flex flex-col overflow-hidden">
                   <span aria-hidden="true" className="pointer-events-none absolute top-1.5 left-1.5 w-[5px] h-[5px] rounded-full bg-slate-700 border border-slate-900 shadow-[0_0.5px_0_rgba(255,255,255,0.65)]" />
@@ -2735,76 +3136,194 @@ export default function App() {
                   <span aria-hidden="true" className="pointer-events-none absolute bottom-1.5 left-1.5 w-[5px] h-[5px] rounded-full bg-slate-700 border border-slate-900 shadow-[0_0.5px_0_rgba(255,255,255,0.65)]" />
                   <span aria-hidden="true" className="pointer-events-none absolute bottom-1.5 right-1.5 w-[5px] h-[5px] rounded-full bg-slate-700 border border-slate-900 shadow-[0_0.5px_0_rgba(255,255,255,0.65)]" />
 
-                  <div className="px-3.5 py-2 flex items-center justify-between gap-2">
-                    <h3 className="text-[11px] font-black text-[#121f32] uppercase tracking-wider truncate drop-shadow-[0_1px_0_rgba(255,255,255,0.45)]">
-                      {t.reviewTitle}
-                    </h3>
+                  <div className="px-3.5 py-1.5 flex items-center justify-between gap-2">
+                    {isPartyResult ? (
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <div className="hw-key-slot">
+                          <button
+                            type="button"
+                            onClick={() => setResultRightTab('standings')}
+                            className={`px-2.5 py-1 rounded-[4px] text-[10.5px] font-black inline-flex items-center gap-1 cursor-pointer transition ${
+                              resultRightTab === 'standings'
+                                ? 'brand-glass-cyan-active'
+                                : 'hw-key'
+                            }`}
+                          >
+                            <Trophy className="w-3 h-3 shrink-0" />
+                            <span>{t.partyStandingsTab}</span>
+                          </button>
+                        </div>
+                        <div className="hw-key-slot">
+                          <button
+                            type="button"
+                            onClick={() => setResultRightTab('setlist')}
+                            className={`px-2.5 py-1 rounded-[4px] text-[10.5px] font-black inline-flex items-center gap-1 cursor-pointer transition ${
+                              resultRightTab === 'setlist'
+                                ? 'brand-glass-cyan-active'
+                                : 'hw-key'
+                            }`}
+                          >
+                            <span>{t.partySetlistTab}</span>
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <h3 className="text-[11px] font-black text-[#121f32] uppercase tracking-wider truncate drop-shadow-[0_1px_0_rgba(255,255,255,0.45)]">
+                        {t.reviewTitle}
+                      </h3>
+                    )}
                     <span className="px-2 py-0.5 rounded bg-[#0e1726] border border-slate-600/80 text-[9.5px] font-mono font-bold text-sky-300 shrink-0 tabular-nums">
-                      {correctCount}/{records.length}
+                      {isPartyResult && resultRightTab === 'standings'
+                        ? `#${roomCode} · ${partyStandings.length}${t.playersUnit}`
+                        : `${correctCount}/${records.length}`}
                     </span>
                   </div>
                   <div className="cnc-groove" />
 
-                  {/* Recessed Dark Seeburg Title-Strip Rack Holder */}
+                  {/* Recessed Dark Seeburg Rack: Party Standings Leaderboard OR Session MV Setlist */}
                   <div className="flex-1 p-2.5 min-h-0 flex flex-col">
-                    <div className="flex-1 overflow-y-auto jb-scroll rounded-[8px] bg-[#0c1422] border border-slate-700/80 shadow-[inset_0_4px_12px_rgba(0,0,0,0.9),0_1px_0_rgba(255,255,255,0.55)] p-1.5 space-y-1.5 max-h-[268px]">
-                      {records.map((rec, i) => {
-                        const ans = rec.question.answer;
-                        const jp = getCleanJpTitle(ans);
-                        return (
-                          <div
-                            key={i}
-                            className="ticket-paper-surface rounded-[5px] px-2.5 py-1.5 border border-[#b9a57e]/80 shadow-[0_1px_3px_rgba(0,0,0,0.45)] flex items-center justify-between gap-2 relative overflow-hidden"
-                          >
-                            {/* Top Seeburg dual-brand stripe */}
+                    {isPartyResult && resultRightTab === 'standings' ? (
+                      <div className="flex-1 overflow-y-auto jb-scroll rounded-[8px] bg-[#0c1422] border border-slate-700/80 shadow-[inset_0_4px_12px_rgba(0,0,0,0.9),0_1px_0_rgba(255,255,255,0.55)] p-1.5 space-y-1.5 max-h-[268px]">
+                        {partyStandings.map((entry) => {
+                          const isSelf = Boolean(entry.isSelf);
+                          const isFirst = entry.rank === 1;
+                          return (
                             <div
-                              aria-hidden="true"
-                              className="pointer-events-none absolute top-0 inset-x-0 h-[2px] bg-gradient-to-r from-[#0284c7] via-[#4f6bff] to-[#0284c7] opacity-80"
-                            />
-                            <div className="flex items-center gap-2 min-w-0">
-                              <span
-                                className={`w-[18px] h-[18px] rounded-full flex items-center justify-center shrink-0 border border-slate-900/60 ${
-                                  rec.isCorrect
-                                    ? 'bg-emerald-500 text-white shadow-[0_0_6px_rgba(16,185,129,0.6)]'
-                                    : 'bg-rose-500 text-white shadow-[0_0_6px_rgba(244,63,94,0.6)]'
+                              key={entry.id}
+                              className={`rounded-[5px] px-2.5 py-2 border shadow-[0_1px_3px_rgba(0,0,0,0.45)] flex items-center justify-between gap-2 relative overflow-hidden ${
+                                isSelf
+                                  ? 'bg-gradient-to-r from-[#102b47] to-[#1a244f] border-[#38e2ff]/85 text-white'
+                                  : 'ticket-paper-surface border-[#b9a57e]/80 text-[#0f172a]'
+                              }`}
+                            >
+                              <div
+                                aria-hidden="true"
+                                className={`pointer-events-none absolute top-0 inset-x-0 h-[2px] opacity-90 ${
+                                  isFirst
+                                    ? 'bg-gradient-to-r from-[#d4b878] via-[#fff0c4] to-[#b89755]'
+                                    : 'bg-gradient-to-r from-[#0284c7] via-[#4f6bff] to-[#0284c7]'
                                 }`}
-                              >
-                                {rec.isCorrect ? (
-                                  <Check className="w-3 h-3 stroke-[3]" />
-                                ) : (
-                                  <X className="w-3 h-3 stroke-[3]" />
-                                )}
-                              </span>
-                              <div className="min-w-0">
-                                <div className="flex items-baseline gap-1 min-w-0">
-                                  <span className="text-[12px] font-black text-[#0f172a] truncate">
-                                    {ans.title}
+                              />
+                              <div className="flex items-center gap-2 min-w-0">
+                                <span
+                                  className={`min-w-[30px] h-[22px] px-1.5 rounded-[4px] font-mono text-[11px] font-black flex items-center justify-center shrink-0 border border-slate-950/60 ${
+                                    entry.rank === 1
+                                      ? 'bg-gradient-to-b from-[#f0dca8] to-[#b59352] text-[#1c1406]'
+                                      : entry.rank === 2
+                                        ? 'bg-gradient-to-b from-[#e2e8f0] to-[#94a3b8] text-[#0f172a]'
+                                        : entry.rank === 3
+                                          ? 'bg-gradient-to-b from-[#ddb492] to-[#9c6f4a] text-[#1c1108]'
+                                          : 'bg-[#1e293b] text-slate-200'
+                                  }`}
+                                >
+                                  #{entry.rank}
+                                </span>
+                                <div className="min-w-0 flex items-center gap-1.5">
+                                  {entry.isHost && (
+                                    <Crown
+                                      className={`w-3.5 h-3.5 shrink-0 ${
+                                        isSelf ? 'text-[#f0dca8]' : 'text-[#0284c7]'
+                                      }`}
+                                    />
+                                  )}
+                                  <span
+                                    className={`text-xs font-black truncate ${
+                                      isSelf ? 'text-white' : 'text-[#0f172a]'
+                                    }`}
+                                  >
+                                    {entry.name}
                                   </span>
-                                  {jp && (
-                                    <span className="text-[10.5px] font-bold text-[#475569] truncate shrink-0 max-w-[44%]">
-                                      / {jp}
+                                  {isSelf && (
+                                    <span className="px-1.5 py-[1px] rounded-[3px] bg-[#27c7ff] text-[#051526] text-[9.5px] font-mono font-black shrink-0">
+                                      {t.partyYouTag}
                                     </span>
                                   )}
                                 </div>
-                                <div className="text-[10px] font-bold text-[#334155] truncate leading-tight">
-                                  {ans.emoji} {ans.displayTalent || ans.talent} ({ans.year})
-                                </div>
+                              </div>
+                              <div className="flex items-center gap-2 shrink-0">
+                                {typeof entry.accuracy === 'number' && (
+                                  <span
+                                    className={`text-[10px] font-mono font-bold tabular-nums ${
+                                      isSelf ? 'text-sky-200/90' : 'text-[#475569]'
+                                    }`}
+                                  >
+                                    {entry.accuracy}%
+                                  </span>
+                                )}
+                                <span
+                                  className={`px-2 py-0.5 rounded-[4px] font-mono text-xs font-black tabular-nums border ${
+                                    isSelf
+                                      ? 'bg-[#081322] border-[#38e2ff]/55 text-[#66ebff]'
+                                      : 'bg-[#0f1928] border-slate-700 text-[#f4f7fb]'
+                                  }`}
+                                >
+                                  {entry.score.toLocaleString()} {t.cardPtsSuffix}
+                                </span>
                               </div>
                             </div>
-                            <div className="hw-key-slot shrink-0">
-                              <a
-                                href={`https://www.youtube.com/watch?v=${ans.id}`}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="hw-key px-2 py-1 rounded-[4px] text-[10px] font-black inline-flex items-center gap-0.5"
-                              >
-                                MV <ArrowUpRight className="w-3 h-3" />
-                              </a>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <div className="flex-1 overflow-y-auto jb-scroll rounded-[8px] bg-[#0c1422] border border-slate-700/80 shadow-[inset_0_4px_12px_rgba(0,0,0,0.9),0_1px_0_rgba(255,255,255,0.55)] p-1.5 space-y-1.5 max-h-[268px]">
+                        {records.map((rec, i) => {
+                          const ans = rec.question.answer;
+                          const jp = getCleanJpTitle(ans);
+                          return (
+                            <div
+                              key={i}
+                              className="ticket-paper-surface rounded-[5px] px-2.5 py-1.5 border border-[#b9a57e]/80 shadow-[0_1px_3px_rgba(0,0,0,0.45)] flex items-center justify-between gap-2 relative overflow-hidden"
+                            >
+                              {/* Top Seeburg dual-brand stripe */}
+                              <div
+                                aria-hidden="true"
+                                className="pointer-events-none absolute top-0 inset-x-0 h-[2px] bg-gradient-to-r from-[#0284c7] via-[#4f6bff] to-[#0284c7] opacity-80"
+                              />
+                              <div className="flex items-center gap-2 min-w-0">
+                                <span
+                                  className={`w-[18px] h-[18px] rounded-full flex items-center justify-center shrink-0 border border-slate-900/60 ${
+                                    rec.isCorrect
+                                      ? 'bg-emerald-500 text-white shadow-[0_0_6px_rgba(16,185,129,0.6)]'
+                                      : 'bg-rose-500 text-white shadow-[0_0_6px_rgba(244,63,94,0.6)]'
+                                  }`}
+                                >
+                                  {rec.isCorrect ? (
+                                    <Check className="w-3 h-3 stroke-[3]" />
+                                  ) : (
+                                    <X className="w-3 h-3 stroke-[3]" />
+                                  )}
+                                </span>
+                                <div className="min-w-0">
+                                  <div className="flex items-baseline gap-1 min-w-0">
+                                    <span className="text-[12px] font-black text-[#0f172a] truncate">
+                                      {ans.title}
+                                    </span>
+                                    {jp && (
+                                      <span className="text-[10.5px] font-bold text-[#475569] truncate shrink-0 max-w-[44%]">
+                                        / {jp}
+                                      </span>
+                                    )}
+                                  </div>
+                                  <div className="text-[10px] font-bold text-[#334155] truncate leading-tight">
+                                    {ans.emoji} {ans.displayTalent || ans.talent} ({ans.year})
+                                  </div>
+                                </div>
+                              </div>
+                              <div className="hw-key-slot shrink-0">
+                                <a
+                                  href={`https://www.youtube.com/watch?v=${ans.id}`}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="hw-key px-2 py-1 rounded-[4px] text-[10px] font-black inline-flex items-center gap-0.5"
+                                >
+                                  MV <ArrowUpRight className="w-3 h-3" />
+                                </a>
+                              </div>
                             </div>
-                          </div>
-                        );
-                      })}
-                    </div>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
                 </div>
               )}

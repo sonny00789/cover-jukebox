@@ -131,6 +131,16 @@ export interface UiStrings {
   introSkip: string;
   startPartySync: string;
   waitingHost: string;
+  waitingHostNext: string;
+  waitingHostResults: string;
+  partyStandingsTab: string;
+  partySetlistTab: string;
+  partyRankBanner: (rank: number, total: number) => string;
+  partyChampionTag: string;
+  partyCardSubtitle: (roomCode: string, total: number) => string;
+  partyCardStandingsTitle: (roomCode: string) => string;
+  partyDownloadCard: string;
+  partyYouTag: string;
   geminiModalTitle: string;
   geminiModalDesc: string;
   geminiGetKey: string;
@@ -298,6 +308,16 @@ export const TRANSLATIONS: Record<UiLang, UiStrings> = {
     introSkip: '跳過 Skip →',
     startPartySync: '全員同步開戰！',
     waitingHost: '等待房主按下開始…',
+    waitingHostNext: '等待房主切換下一題…',
+    waitingHostResults: '等待房主公開成績卡…',
+    partyStandingsTab: '包廂排行',
+    partySetlistTab: '本場歌單',
+    partyRankBanner: (r, n) => `派對第 ${r} 名 / 共 ${n} 人`,
+    partyChampionTag: '本場冠軍',
+    partyCardSubtitle: (code, n) => `PARTY BATTLE · 房號 #${code} · ${n} 人同樂`,
+    partyCardStandingsTitle: (code) => `包廂最終排行 · #${code}`,
+    partyDownloadCard: '下載派對成績卡 (PNG)',
+    partyYouTag: '你',
     geminiModalTitle: 'Google AI Studio 金鑰設定',
     geminiModalDesc: '接上你自己的免費 Google AI Studio 金鑰，即可在點唱機與答題揭曉時查詢「AI 歌曲冷知識」。金鑰僅存於瀏覽器本機，不填也能完整遊玩。',
     geminiGetKey: '前往 AI Studio 免費取得',
@@ -467,6 +487,16 @@ export const TRANSLATIONS: Record<UiLang, UiStrings> = {
     introSkip: 'Skip →',
     startPartySync: 'Start Synced Battle!',
     waitingHost: 'Waiting for host to start…',
+    waitingHostNext: 'Waiting for host to advance…',
+    waitingHostResults: 'Waiting for host to show score card…',
+    partyStandingsTab: 'Standings',
+    partySetlistTab: 'Setlist',
+    partyRankBanner: (r, n) => `PARTY #${r} OF ${n}`,
+    partyChampionTag: 'CHAMPION',
+    partyCardSubtitle: (code, n) => `PARTY BATTLE · ROOM #${code} · ${n} PLAYERS`,
+    partyCardStandingsTitle: (code) => `PARTY STANDINGS · #${code}`,
+    partyDownloadCard: 'Save Party Card (PNG)',
+    partyYouTag: 'YOU',
     geminiModalTitle: 'Google AI Studio Key',
     geminiModalDesc: 'Connect your own free Google AI Studio key to unlock AI Song Trivia on both the Jukebox and quiz reveals. Stored locally only; optional to play.',
     geminiGetKey: 'Get free key at AI Studio',
@@ -636,6 +666,16 @@ export const TRANSLATIONS: Record<UiLang, UiStrings> = {
     introSkip: 'スキップ →',
     startPartySync: '全員で一斉スタート！',
     waitingHost: 'ホストの開始を待っています…',
+    waitingHostNext: 'ホストが次の曲へ進むのを待っています…',
+    waitingHostResults: 'ホストが結果カードを表示するのを待っています…',
+    partyStandingsTab: '順位表',
+    partySetlistTab: 'セットリスト',
+    partyRankBanner: (r, n) => `パーティー ${r}位 / ${n}人`,
+    partyChampionTag: 'チャンピオン',
+    partyCardSubtitle: (code, n) => `PARTY BATTLE · ルーム #${code} · ${n}人対戦`,
+    partyCardStandingsTitle: (code) => `ルーム順位表 · #${code}`,
+    partyDownloadCard: 'パーティー結果カード保存 (PNG)',
+    partyYouTag: 'YOU',
     geminiModalTitle: 'Google AI Studio キー設定',
     geminiModalDesc: '無料の Google AI Studio APIキーを設定すると楽曲の豆知識を表示できます。キーは端末内のみ保存され、未設定でも遊べます。',
     geminiGetKey: 'AI Studio で無料取得',
@@ -805,6 +845,16 @@ export const TRANSLATIONS: Record<UiLang, UiStrings> = {
     introSkip: 'Lewati →',
     startPartySync: 'Mulai Serentak!',
     waitingHost: 'Menunggu host memulai…',
+    waitingHostNext: 'Menunggu host lanjut ke soal berikutnya…',
+    waitingHostResults: 'Menunggu host membuka kartu skor…',
+    partyStandingsTab: 'Peringkat',
+    partySetlistTab: 'Daftar Lagu',
+    partyRankBanner: (r, n) => `PESTA #${r} / ${n}`,
+    partyChampionTag: 'JUARA',
+    partyCardSubtitle: (code, n) => `PARTY BATTLE · RUANG #${code} · ${n} PEMAIN`,
+    partyCardStandingsTitle: (code) => `KLASEMEN RUANG · #${code}`,
+    partyDownloadCard: 'Simpan Kartu Pesta (PNG)',
+    partyYouTag: 'KAMU',
     geminiModalTitle: 'Kunci Google AI Studio',
     geminiModalDesc: 'Pasang kunci gratis Google AI Studio milikmu untuk membuka Trivia Lagu AI. Disimpan lokal di browser & opsional.',
     geminiGetKey: 'Ambil kunci gratis di AI Studio',

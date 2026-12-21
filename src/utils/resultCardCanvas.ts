@@ -23,6 +23,29 @@ import type { AnswerRecord } from '../types';
 import { localizeDisplayTalent, type UiLang } from '../i18n';
 import { getCleanJpTitle } from '../components/SplitFlapDrum';
 
+export interface PartyStandingEntry {
+  id: string;
+  name: string;
+  score: number;
+  rank: number;
+  accuracy?: number;
+  isHost?: boolean;
+  isSelf?: boolean;
+}
+
+export interface ResultCardPartyInfo {
+  roomCode: string;
+  playerName: string;
+  myRank: number;
+  totalPlayers: number;
+  standings: PartyStandingEntry[];
+  subtitle: string;
+  rankBanner: string;
+  championTag: string;
+  standingsTitle: string;
+  youTag: string;
+}
+
 export interface ResultCardPayload {
   lang?: UiLang;
   rankTitle: string;
@@ -33,6 +56,7 @@ export interface ResultCardPayload {
   branchLabel: string;
   playUrl?: string;
   records: AnswerRecord[];
+  party?: ResultCardPartyInfo;
   labels: {
     totalScore: string;
     accuracy: string;
@@ -1130,10 +1154,14 @@ export async function renderResultCardDataUrl(payload: ResultCardPayload): Promi
     ctx.fillText('COVER?', CX - 56, 344);
   }
 
-  // Quiet mono spec subtitle (zero truncation across all 4 languages)
+  const partyInfo = payload.party && payload.party.standings.length > 0 ? payload.party : null;
+  const isPartyCard = Boolean(partyInfo);
+
+  // Quiet mono spec subtitle (zero truncation across all 4 languages; distinct Party Battle header!)
   ctx.textAlign = 'center';
-  ctx.fillStyle = '#92a8c2';
-  drawFittedText(ctx, payload.labels.cardSubtitle.toUpperCase(), CX, 392, 490, 700, 15, 10.5, FONT_MONO);
+  ctx.fillStyle = isPartyCard ? '#7ee8ff' : '#92a8c2';
+  const domeSubtitle = isPartyCard ? partyInfo!.subtitle : payload.labels.cardSubtitle;
+  drawFittedText(ctx, domeSubtitle.toUpperCase(), CX, 392, 510, 700, 15, 10.5, FONT_MONO);
   ctx.restore();
 
   /* ==================== 4. ZONE 2: ENGRAVED CHAMBER HEADER DIVIDER ==================== */
@@ -1148,14 +1176,18 @@ export async function renderResultCardDataUrl(payload: ResultCardPayload): Promi
   ctx.fillRect(BAY_X - 8, 436, BAY_W + 16, 1.5);
 
   // Centered machined pill label (measure with exact fitted font FIRST -> zero truncation!)
-  const tagText = payload.labels.chamberTag;
+  const tagText = isPartyCard
+    ? partyInfo!.myRank === 1
+      ? `${partyInfo!.championTag} · ${partyInfo!.rankBanner} · ${partyInfo!.playerName}`
+      : `${partyInfo!.rankBanner} · ${partyInfo!.playerName}`
+    : payload.labels.chamberTag;
   const tagFit = fitSingleLineFont(ctx, tagText, 540, 800, 16, 11.5, FONT_SANS);
   const tagW = Math.min(588, Math.ceil(tagFit.width) + 44);
   ctx.beginPath();
   ctx.roundRect(CX - tagW / 2, 444, tagW, 28, 14);
-  ctx.fillStyle = 'rgba(18, 28, 44, 0.12)';
+  ctx.fillStyle = isPartyCard && partyInfo!.myRank === 1 ? 'rgba(184, 164, 126, 0.34)' : 'rgba(18, 28, 44, 0.12)';
   ctx.fill();
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+  ctx.strokeStyle = isPartyCard && partyInfo!.myRank === 1 ? 'rgba(255, 240, 200, 0.7)' : 'rgba(255, 255, 255, 0.45)';
   ctx.lineWidth = 1;
   ctx.stroke();
 
@@ -1174,7 +1206,7 @@ export async function renderResultCardDataUrl(payload: ResultCardPayload): Promi
 
   /* ==================== 5. ZONE 3: HERO 45 RPM VINYL PULL-OUT SHOWCASE BAY ==================== */
   const BAY_Y = 482;
-  const BAY_H = 342;
+  const BAY_H = isPartyCard ? 244 : 342;
 
   ctx.save();
   // Stepped CNC metallic frame lip
@@ -1202,13 +1234,14 @@ export async function renderResultCardDataUrl(payload: ResultCardPayload): Promi
   ctx.clip();
 
   // Display shelf ledge at bottom of vitrine
-  const shelfY = BAY_Y + BAY_H - 34;
+  const shelfH = isPartyCard ? 26 : 34;
+  const shelfY = BAY_Y + BAY_H - shelfH;
   const shelfG = ctx.createLinearGradient(0, shelfY, 0, BAY_Y + BAY_H);
   shelfG.addColorStop(0, '#2a374b');
   shelfG.addColorStop(0.2, '#1d293b');
   shelfG.addColorStop(1, '#0d1522');
   ctx.fillStyle = shelfG;
-  ctx.fillRect(BAY_X, shelfY, BAY_W, 34);
+  ctx.fillRect(BAY_X, shelfY, BAY_W, shelfH);
   ctx.fillStyle = 'rgba(210, 230, 250, 0.25)';
   ctx.fillRect(BAY_X, shelfY, BAY_W, 1.5);
 
@@ -1220,7 +1253,7 @@ export async function renderResultCardDataUrl(payload: ResultCardPayload): Promi
   ctx.fillRect(BAY_X, BAY_Y, BAY_W, 42);
 
   // Soft natural overhead miniature showcase spotlight wash (zero hard polygon edges!)
-  const coneG = ctx.createRadialGradient(CX, BAY_Y + 6, 8, CX, BAY_Y + 150, 310);
+  const coneG = ctx.createRadialGradient(CX, BAY_Y + 6, 8, CX, BAY_Y + (isPartyCard ? 115 : 150), isPartyCard ? 260 : 310);
   coneG.addColorStop(0, 'rgba(225, 245, 255, 0.30)');
   coneG.addColorStop(0.28, 'rgba(180, 224, 255, 0.13)');
   coneG.addColorStop(0.65, 'rgba(140, 195, 255, 0.04)');
@@ -1239,16 +1272,58 @@ export async function renderResultCardDataUrl(payload: ResultCardPayload): Promi
   ctx.fill();
 
   // 5A. Pulled-Out 45 RPM Black Vinyl Disc (positioned right-of-center, sliding out of sleeve!)
-  const VINYL_CX = 636;
-  const VINYL_CY = BAY_Y + 168;
-  const VINYL_R = 132;
+  const VINYL_CX = isPartyCard ? 626 : 636;
+  const VINYL_CY = BAY_Y + (isPartyCard ? 120 : 168);
+  const VINYL_R = isPartyCard ? 94 : 132;
   drawPulledOutVinylDisc(ctx, VINYL_CX, VINYL_CY, VINYL_R);
 
   // 5B. Collector MV Album Jacket Sleeve (left-of-center, overlapping left half of vinyl!)
-  const SLEEVE_W = 312;
-  const SLEEVE_H = 276;
-  const SLEEVE_X = 286;
-  const SLEEVE_Y = BAY_Y + 30;
+  const SLEEVE_W = isPartyCard ? 224 : 312;
+  const SLEEVE_H = isPartyCard ? 196 : 276;
+  const SLEEVE_X = isPartyCard ? 344 : 286;
+  const SLEEVE_Y = BAY_Y + (isPartyCard ? 22 : 30);
+
+  // Party Mode Corner Placement Plaque inside Vitrine (instant visual distinction from Solo!)
+  if (isPartyCard) {
+    const isChamp = partyInfo!.myRank === 1;
+    const plaqueX = BAY_X + 16;
+    const plaqueY = BAY_Y + 16;
+    const plaqueW = 92;
+    const plaqueH = 42;
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(plaqueX, plaqueY, plaqueW, plaqueH, 8);
+    const pBg = ctx.createLinearGradient(plaqueX, plaqueY, plaqueX, plaqueY + plaqueH);
+    if (isChamp) {
+      pBg.addColorStop(0, '#e8d5a8');
+      pBg.addColorStop(0.5, '#c2a772');
+      pBg.addColorStop(1, '#8c7448');
+    } else {
+      pBg.addColorStop(0, '#172840');
+      pBg.addColorStop(1, '#0b1424');
+    }
+    ctx.fillStyle = pBg;
+    ctx.fill();
+    ctx.strokeStyle = isChamp ? '#fff2cc' : 'rgba(94, 238, 255, 0.55)';
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = isChamp ? '#161108' : '#5eeeff';
+    drawFittedText(
+      ctx,
+      `#${partyInfo!.myRank} / ${partyInfo!.totalPlayers}`,
+      plaqueX + plaqueW / 2,
+      plaqueY + plaqueH / 2 + 1,
+      plaqueW - 12,
+      900,
+      19,
+      12,
+      FONT_MONO
+    );
+    ctx.restore();
+  }
 
   // Deep realistic cast shadow from album jacket onto the vinyl disc & floor shelf
   ctx.save();
@@ -1360,8 +1435,8 @@ export async function renderResultCardDataUrl(payload: ResultCardPayload): Promi
   ctx.restore();
 
   /* ==================== 6. ZONE 4: FASTEST HIT SPLIT-CARD (BONE PARCHMENT + CHRONOGRAPH) ==================== */
-  const SPLIT_Y = 842;
-  const SPLIT_H = 136;
+  const SPLIT_Y = isPartyCard ? 738 : 842;
+  const SPLIT_H = isPartyCard ? 118 : 136;
   const LEFT_W = 424;
   const RIGHT_W = BAY_W - LEFT_W; // 248
 
@@ -1412,42 +1487,43 @@ export async function renderResultCardDataUrl(payload: ResultCardPayload): Promi
 
   // Top row: Right Type·Year measured dynamically first so Left Fastest Badge never collides or truncates!
   const PAPER_INNER_W = LEFT_W - 40; // 384px
+  const topRowY = SPLIT_Y + (isPartyCard ? 28 : 33);
   let typeYearW = 0;
   ctx.textBaseline = 'alphabetic';
   if (typeYearTag) {
     ctx.textAlign = 'right';
     ctx.fillStyle = '#475569';
-    const tyFit = drawFittedText(ctx, typeYearTag, BAY_X + LEFT_W - 18, SPLIT_Y + 33, 148, 800, 13.5, 10.5);
+    const tyFit = drawFittedText(ctx, typeYearTag, BAY_X + LEFT_W - 18, topRowY, 148, 800, 13.5, 10.5);
     typeYearW = Math.min(148, tyFit.width);
   }
 
   ctx.textAlign = 'left';
   ctx.fillStyle = spotlight?.isFastestCorrect ? '#0b6893' : '#475569';
   const badgeMaxW = Math.max(160, PAPER_INNER_W - (typeYearW ? typeYearW + 14 : 0));
-  drawFittedText(ctx, badgeText.toUpperCase(), BAY_X + 20, SPLIT_Y + 33, badgeMaxW, 900, 15, 11);
+  drawFittedText(ctx, badgeText.toUpperCase(), BAY_X + 20, topRowY, badgeMaxW, 900, isPartyCard ? 14 : 15, 10.5);
 
   // Main Song Title + Optional Dedicated Japanese Line (100% complete, zero '...' cutoff!)
   const rawTitle = spotlightSong ? spotlightSong.title : '—';
   ctx.fillStyle = '#0c1526';
   if (cleanJp) {
-    drawFittedText(ctx, rawTitle, BAY_X + 20, SPLIT_Y + 67, PAPER_INNER_W, 900, 26, 14.5);
+    drawFittedText(ctx, rawTitle, BAY_X + 20, SPLIT_Y + (isPartyCard ? 57 : 67), PAPER_INNER_W, 900, isPartyCard ? 22 : 26, 13.5);
     ctx.fillStyle = '#3d4c61';
-    drawFittedText(ctx, cleanJp, BAY_X + 20, SPLIT_Y + 93, PAPER_INNER_W, 700, 17, 11.5);
+    drawFittedText(ctx, cleanJp, BAY_X + 20, SPLIT_Y + (isPartyCard ? 79 : 93), PAPER_INNER_W, 700, isPartyCard ? 15 : 17, 11);
   } else {
     // Without a separate JP line, allow long titles to wrap gracefully onto 2 crisp lines!
-    ctx.font = `900 21px ${FONT_SANS}`;
+    ctx.font = `900 ${isPartyCard ? 19 : 21}px ${FONT_SANS}`;
     const wrapped = ctx.measureText(rawTitle).width > PAPER_INNER_W ? wrapTwoLines(ctx, rawTitle, PAPER_INNER_W) : null;
     if (wrapped) {
-      drawFittedText(ctx, wrapped[0], BAY_X + 20, SPLIT_Y + 65, PAPER_INNER_W, 900, 20.5, 13.5);
-      drawFittedText(ctx, wrapped[1], BAY_X + 20, SPLIT_Y + 90, PAPER_INNER_W, 900, 20.5, 13.5);
+      drawFittedText(ctx, wrapped[0], BAY_X + 20, SPLIT_Y + (isPartyCard ? 56 : 65), PAPER_INNER_W, 900, isPartyCard ? 18.5 : 20.5, 13);
+      drawFittedText(ctx, wrapped[1], BAY_X + 20, SPLIT_Y + (isPartyCard ? 78 : 90), PAPER_INNER_W, 900, isPartyCard ? 18.5 : 20.5, 13);
     } else {
-      drawFittedText(ctx, rawTitle, BAY_X + 20, SPLIT_Y + 76, PAPER_INNER_W, 900, 29, 20);
+      drawFittedText(ctx, rawTitle, BAY_X + 20, SPLIT_Y + (isPartyCard ? 67 : 76), PAPER_INNER_W, 900, isPartyCard ? 25 : 29, 18);
     }
   }
 
   // Prominent Oshi Identity Footer Line (auto-fits even 3-member collabs without truncation!)
   ctx.fillStyle = '#182436';
-  drawFittedText(ctx, metaLine, BAY_X + 20, SPLIT_Y + 120, PAPER_INNER_W, 800, 15.5, 10.5);
+  drawFittedText(ctx, metaLine, BAY_X + 20, SPLIT_Y + (isPartyCard ? 103 : 120), PAPER_INNER_W, 800, isPartyCard ? 14 : 15.5, 10);
   ctx.restore();
 
   // 6B. Right Panel — Dark Anodized Mechanical Chronograph Display
@@ -1472,10 +1548,10 @@ export async function renderResultCardDataUrl(payload: ResultCardPayload): Promi
     spotlight?.effectiveMs ?? 0,
     Boolean(spotlight?.isFastestCorrect)
   );
-  drawSplitFlapBank(ctx, RX + 16, SPLIT_Y + 18, RIGHT_W - 32, 74, timeTokens, {
+  drawSplitFlapBank(ctx, RX + 16, SPLIT_Y + (isPartyCard ? 14 : 18), RIGHT_W - 32, isPartyCard ? 64 : 74, timeTokens, {
     textColor: spotlight?.isFastestCorrect ? '#5ae4ff' : '#94a3b8',
     glowColor: spotlight?.isFastestCorrect ? 'rgba(56, 218, 255, 0.55)' : undefined,
-    fontSize: 38,
+    fontSize: isPartyCard ? 34 : 38,
     gap: 4,
     showPins: true,
     compactSeam: false,
@@ -1490,7 +1566,7 @@ export async function renderResultCardDataUrl(payload: ResultCardPayload): Promi
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = '#a8bed6';
-  drawFittedText(ctx, subTelemetry, RX + RIGHT_W / 2, SPLIT_Y + 113, RIGHT_W - 20, 700, 14.5, 10, FONT_MONO);
+  drawFittedText(ctx, subTelemetry, RX + RIGHT_W / 2, SPLIT_Y + (isPartyCard ? 98 : 113), RIGHT_W - 20, 700, 14, 10, FONT_MONO);
   ctx.restore();
 
   // Outer machined border around split-card
@@ -1501,9 +1577,148 @@ export async function renderResultCardDataUrl(payload: ResultCardPayload): Promi
   ctx.stroke();
   ctx.restore();
 
+  /* ==================== 6.5. PARTY STANDINGS LEADERBOARD PLAQUE (PARTY EDITION ONLY!) ==================== */
+  if (isPartyCard && partyInfo) {
+    const BOARD_Y = 868;
+    const BOARD_H = 132;
+    ctx.save();
+    // Recessed dark anodized standings bay
+    ctx.beginPath();
+    ctx.roundRect(BAY_X, BOARD_Y, BAY_W, BOARD_H, 12);
+    const boardG = ctx.createLinearGradient(0, BOARD_Y, 0, BOARD_Y + BOARD_H);
+    boardG.addColorStop(0, '#0a1220');
+    boardG.addColorStop(0.5, '#0e192b');
+    boardG.addColorStop(1, '#08101c');
+    ctx.fillStyle = boardG;
+    ctx.fill();
+    ctx.strokeStyle = '#334155';
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
+
+    // Inner subtle top highlight
+    ctx.beginPath();
+    ctx.roundRect(BAY_X + 1.5, BOARD_Y + 1.5, BAY_W - 3, BOARD_H - 3, 10.5);
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    // Micro-header: Left "PARTY STANDINGS · #XXXXXX" | Right "PARTY #1 OF 4"
+    ctx.textBaseline = 'alphabetic';
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#7ee8ff';
+    drawFittedText(ctx, partyInfo.standingsTitle.toUpperCase(), BAY_X + 16, BOARD_Y + 22, 340, 800, 12.5, 9.5, FONT_MONO);
+
+    ctx.textAlign = 'right';
+    ctx.fillStyle = partyInfo.myRank === 1 ? '#ebd39b' : '#cbd5e1';
+    drawFittedText(ctx, partyInfo.rankBanner.toUpperCase(), BAY_X + BAY_W - 16, BOARD_Y + 22, 270, 800, 12.5, 9.5, FONT_MONO);
+
+    // Select up to 3 rows: always include Top 2 + self (or Top 3 when self is in Top 3)
+    const allRows = partyInfo.standings;
+    let displayRows: PartyStandingEntry[] = [];
+    if (allRows.length <= 3) {
+      displayRows = allRows;
+    } else {
+      const selfIdx = allRows.findIndex((r) => r.isSelf);
+      if (selfIdx >= 0 && selfIdx < 3) {
+        displayRows = allRows.slice(0, 3);
+      } else if (selfIdx >= 3) {
+        displayRows = [allRows[0], allRows[1], allRows[selfIdx]];
+      } else {
+        displayRows = allRows.slice(0, 3);
+      }
+    }
+
+    const rowH = 26;
+    const rowGap = 5;
+    const totalRowsH = displayRows.length * rowH + Math.max(0, displayRows.length - 1) * rowGap;
+    const startRowY = BOARD_Y + 32 + Math.floor((BOARD_H - 40 - totalRowsH) / 2);
+
+    displayRows.forEach((entry, i) => {
+      const ry = startRowY + i * (rowH + rowGap);
+      const rx = BAY_X + 14;
+      const rw = BAY_W - 28;
+      const isSelf = Boolean(entry.isSelf);
+      const isFirst = entry.rank === 1;
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.roundRect(rx, ry, rw, rowH, 6);
+      if (isSelf) {
+        const selfG = ctx.createLinearGradient(rx, ry, rx + rw, ry);
+        selfG.addColorStop(0, '#12304e');
+        selfG.addColorStop(1, '#1b2652');
+        ctx.fillStyle = selfG;
+      } else {
+        const stripG = ctx.createLinearGradient(0, ry, 0, ry + rowH);
+        stripG.addColorStop(0, '#f5f3ee');
+        stripG.addColorStop(1, '#e1ddd3');
+        ctx.fillStyle = stripG;
+      }
+      ctx.fill();
+
+      ctx.strokeStyle = isSelf
+        ? '#45d6ff'
+        : isFirst
+          ? '#c4aa74'
+          : 'rgba(148, 163, 184, 0.55)';
+      ctx.lineWidth = isSelf ? 1.5 : 1.1;
+      ctx.stroke();
+
+      // Left Rank Medal Pill (#1 / #2 / #3 / #N)
+      const pillW = 46;
+      ctx.beginPath();
+      ctx.roundRect(rx + 4, ry + 3, pillW, rowH - 6, 4);
+      ctx.fillStyle =
+        entry.rank === 1
+          ? '#c7ab72'
+          : entry.rank === 2
+            ? '#9fb0c4'
+            : entry.rank === 3
+              ? '#b78962'
+              : '#334155';
+      ctx.fill();
+
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = entry.rank <= 3 ? '#0e1726' : '#e2e8f0';
+      ctx.font = `900 12.5px ${FONT_MONO}`;
+      ctx.fillText(`#${entry.rank}`, rx + 4 + pillW / 2, ry + rowH / 2 + 0.5);
+
+      // Right Score Readout
+      const scoreLabel = `${entry.score.toLocaleString()} ${payload.labels.ptsSuffix}`;
+      ctx.textAlign = 'right';
+      ctx.fillStyle = isSelf ? '#66ebff' : '#0f1b2d';
+      const scoreFit = drawFittedText(ctx, scoreLabel, rx + rw - 10, ry + rowH / 2 + 0.5, 145, 900, 14, 10.5, FONT_MONO);
+      const scoreUsedW = Math.min(145, scoreFit.width) + 18;
+
+      // Optional YOU Pill next to player name
+      const nameX = rx + 58;
+      const maxNameW = Math.max(120, rw - 58 - scoreUsedW - (isSelf ? 58 : 8));
+      ctx.textAlign = 'left';
+      ctx.fillStyle = isSelf ? '#f8fbff' : '#0f172a';
+      const nameText = entry.isHost ? `★ ${entry.name}` : entry.name;
+      const nameFit = drawFittedText(ctx, nameText, nameX, ry + rowH / 2 + 0.5, maxNameW, 900, 14, 10.5, FONT_SANS);
+
+      if (isSelf) {
+        const youX = nameX + Math.min(maxNameW, nameFit.width) + 8;
+        const youW = 42;
+        ctx.beginPath();
+        ctx.roundRect(youX, ry + 5, youW, rowH - 10, 3);
+        ctx.fillStyle = '#27c7ff';
+        ctx.fill();
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#061526';
+        drawFittedText(ctx, partyInfo.youTag, youX + youW / 2, ry + rowH / 2 + 0.5, youW - 6, 900, 10.5, 8.5, FONT_MONO);
+      }
+      ctx.restore();
+    });
+
+    ctx.restore();
+  }
+
   /* ==================== 7. ZONE 5: COMPACT CNC PERFORMANCE INSTRUMENT STRIP ==================== */
-  const STRIP_Y = 996;
-  const STRIP_H = 110;
+  const STRIP_Y = isPartyCard ? 1012 : 996;
+  const STRIP_H = isPartyCard ? 100 : 110;
 
   ctx.save();
   // Recessed CNC brushed-aluminum instrument plate
@@ -1526,26 +1741,34 @@ export async function renderResultCardDataUrl(payload: ResultCardPayload): Promi
   ctx.lineWidth = 1.2;
   ctx.stroke();
 
-  // 7A. Lathe-Turned Machined Steel Rank Medallion (SSS / S / A / B / C)
+  // 7A. Lathe-Turned Machined Steel Rank Medallion (Solo: SSS/S/A/B/C | Party: #1/#2/#3...)
   const MED_CX = BAY_X + 44;
   const MED_CY = STRIP_Y + STRIP_H / 2;
-  const MED_R = 30;
+  const MED_R = isPartyCard ? 28 : 30;
+  const isPartyChamp = Boolean(isPartyCard && partyInfo!.myRank === 1);
 
   ctx.save();
   ctx.shadowColor = 'rgba(8, 14, 26, 0.45)';
   ctx.shadowBlur = 10;
   ctx.shadowOffsetY = 4;
   const medOuterG = ctx.createLinearGradient(MED_CX - MED_R, MED_CY - MED_R, MED_CX + MED_R, MED_CY + MED_R);
-  medOuterG.addColorStop(0, '#f3f7fc');
-  medOuterG.addColorStop(0.35, '#99a8bb');
-  medOuterG.addColorStop(0.7, '#d9e3ef');
-  medOuterG.addColorStop(1, '#475569');
+  if (isPartyChamp) {
+    medOuterG.addColorStop(0, '#faf0d7');
+    medOuterG.addColorStop(0.35, '#c9ae74');
+    medOuterG.addColorStop(0.7, '#eedcb0');
+    medOuterG.addColorStop(1, '#7a6439');
+  } else {
+    medOuterG.addColorStop(0, '#f3f7fc');
+    medOuterG.addColorStop(0.35, '#99a8bb');
+    medOuterG.addColorStop(0.7, '#d9e3ef');
+    medOuterG.addColorStop(1, '#475569');
+  }
   ctx.beginPath();
   ctx.arc(MED_CX, MED_CY, MED_R, 0, Math.PI * 2);
   ctx.fillStyle = medOuterG;
   ctx.fill();
   ctx.shadowColor = 'transparent';
-  ctx.strokeStyle = '#1e293b';
+  ctx.strokeStyle = isPartyChamp ? '#3b2e16' : '#1e293b';
   ctx.lineWidth = 1.8;
   ctx.stroke();
 
@@ -1561,24 +1784,30 @@ export async function renderResultCardDataUrl(payload: ResultCardPayload): Promi
   ctx.lineWidth = 1;
   ctx.stroke();
 
-  const shortRank = payload.rankBadge.replace(/\s*RANK/i, '').trim() || 'S';
+  const shortRank = isPartyCard
+    ? `#${partyInfo!.myRank}`
+    : payload.rankBadge.replace(/\s*RANK/i, '').trim() || 'S';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = '#0f1b2e';
-  ctx.font = `900 ${shortRank.length >= 3 ? 19 : 25}px ${FONT_SANS}`;
+  ctx.font = `900 ${shortRank.length >= 3 ? 19 : 24}px ${FONT_SANS}`;
   ctx.fillText(shortRank, MED_CX, MED_CY + 1);
   ctx.restore();
 
-  // 7B. Localized Rank Title + Played Filter / Oshi Mode (276px generous width + auto-fit -> ZERO '...' in ALL 4 languages!)
+  // 7B. Localized Title + Filter / Party Identity (274px generous width + auto-fit -> ZERO '...' in ALL 4 languages!)
   const RANK_TEXT_X = BAY_X + 86;
   const RANK_TEXT_MAX_W = 274;
   ctx.textAlign = 'left';
   ctx.textBaseline = 'alphabetic';
   ctx.fillStyle = '#0d1726';
-  drawFittedText(ctx, payload.rankTitle, RANK_TEXT_X, STRIP_Y + 49, RANK_TEXT_MAX_W, 900, 23, 14);
+  const stripHeadline = isPartyCard ? partyInfo!.playerName : payload.rankTitle;
+  const stripSubline = isPartyCard
+    ? `${payload.rankTitle} · ${payload.branchLabel}`
+    : payload.branchLabel;
+  drawFittedText(ctx, stripHeadline, RANK_TEXT_X, STRIP_Y + (isPartyCard ? 44 : 49), RANK_TEXT_MAX_W, 900, 23, 14);
 
   ctx.fillStyle = '#2d3c50';
-  drawFittedText(ctx, payload.branchLabel, RANK_TEXT_X, STRIP_Y + 76, RANK_TEXT_MAX_W, 700, 15, 10.5);
+  drawFittedText(ctx, stripSubline, RANK_TEXT_X, STRIP_Y + (isPartyCard ? 70 : 76), RANK_TEXT_MAX_W, 700, 14.5, 10);
 
   // Subtle vertical machined separator before counters
   ctx.fillStyle = 'rgba(15, 23, 42, 0.28)';
@@ -1622,9 +1851,9 @@ export async function renderResultCardDataUrl(payload: ResultCardPayload): Promi
     ctx.textAlign = 'center';
     ctx.textBaseline = 'alphabetic';
     ctx.fillStyle = '#192638';
-    drawFittedText(ctx, st.label, st.x + st.w / 2, STRIP_Y + 31, st.w + 4, 800, 13, 10);
+    drawFittedText(ctx, st.label, st.x + st.w / 2, STRIP_Y + (isPartyCard ? 28 : 31), st.w + 4, 800, 13, 10);
 
-    drawSplitFlapBank(ctx, st.x, STRIP_Y + 40, st.w, 54, st.tokens, {
+    drawSplitFlapBank(ctx, st.x, STRIP_Y + (isPartyCard ? 36 : 40), st.w, isPartyCard ? 48 : 54, st.tokens, {
       textColor: st.color,
       fontSize: st.fontSize,
       gap: 2.5,

@@ -18,6 +18,8 @@ export interface PartyMessage {
     | 'NAME_TAKEN'
     | 'ANSWERED'
     | 'NEXT_QUESTION'
+    | 'TRACK_ERROR'
+    | 'REPLACE_QUESTION'
     | 'START_SYNC'
     | 'LEAVE'
     | 'ROOM_SETTINGS'
@@ -35,7 +37,14 @@ export interface PartyMessage {
   maxPlayers?: number;
   isCorrect?: boolean;
   score?: number;
+  accuracy?: number;
+  correctCount?: number;
+  maxCombo?: number;
   questionIndex?: number;
+  videoId?: string;
+  errorCode?: number;
+  reasonCode?: number;
+  question?: any;
   payload?: any;
   settings?: any;
 }
