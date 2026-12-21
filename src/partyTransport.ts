@@ -10,13 +10,28 @@ export interface PartyPresenceInfo {
 }
 
 export interface PartyMessage {
-  type: 'HELLO' | 'WELCOME' | 'ANSWERED' | 'NEXT_QUESTION' | 'START_SYNC' | 'LEAVE' | 'ROOM_SETTINGS' | 'ROOM_FULL';
+  type:
+    | 'PEEK_ROOM'
+    | 'ROOM_SNAPSHOT'
+    | 'HELLO'
+    | 'WELCOME'
+    | 'NAME_TAKEN'
+    | 'ANSWERED'
+    | 'NEXT_QUESTION'
+    | 'START_SYNC'
+    | 'LEAVE'
+    | 'ROOM_SETTINGS'
+    | 'ROOM_FULL';
   player?: {
     id: string;
     name: string;
     isHost: boolean;
   };
+  players?: PartyPresenceInfo[];
+  requesterId?: string;
   playerId?: string;
+  attemptedName?: string;
+  takenNames?: string[];
   maxPlayers?: number;
   isCorrect?: boolean;
   score?: number;

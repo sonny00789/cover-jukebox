@@ -113,6 +113,21 @@ export interface UiStrings {
   roomFullTitle: (max: number) => string;
   roomFullDesc: string;
   roomFullBackBtn: string;
+  partyEntryJoinTitle: string;
+  partyEntryHostTitle: string;
+  partyEntryRoomCodeLabel: string;
+  partyEntryNameLabel: string;
+  partyEntryConfirmJoin: string;
+  partyEntryConfirmHost: string;
+  partyEntryCancel: string;
+  partyEntryChecking: string;
+  partyEntryOccupied: (n: number, max: number) => string;
+  partyEntryNoHostYet: string;
+  partyEntryEmptyError: string;
+  partyEntryDuplicateError: (name: string) => string;
+  partyEntryNameOk: string;
+  partyEntryUseSuggestion: (name: string) => string;
+  partyEntryInRoomLabel: string;
   introSkip: string;
   startPartySync: string;
   waitingHost: string;
@@ -265,6 +280,21 @@ export const TRANSLATIONS: Record<UiLang, UiStrings> = {
     roomFullTitle: (m) => `此包廂人數已滿（上限 ${m} 人）`,
     roomFullDesc: '你可以返回大廳自行建立新包廂，或稍後再試。',
     roomFullBackBtn: '返回大廳 / 自己開新包廂',
+    partyEntryJoinTitle: '輸入暱稱進入派對包廂',
+    partyEntryHostTitle: '輸入房主暱稱並建立包廂',
+    partyEntryRoomCodeLabel: '包廂房號',
+    partyEntryNameLabel: '玩家暱稱（不可與包廂內成員重複）',
+    partyEntryConfirmJoin: '進入包廂',
+    partyEntryConfirmHost: '建立並進入包廂',
+    partyEntryCancel: '返回大廳',
+    partyEntryChecking: '正在同步包廂成員名單…',
+    partyEntryOccupied: (n, m) => `包廂內目前 ${n} / ${m} 人`,
+    partyEntryNoHostYet: '尚未偵測到房主，可先輸入暱稱入場等候',
+    partyEntryEmptyError: '請先輸入你的暱稱才能進入包廂',
+    partyEntryDuplicateError: (name) => `「${name}」已被包廂內其他玩家使用，請換一個暱稱`,
+    partyEntryNameOk: '✓ 此暱稱可以使用',
+    partyEntryUseSuggestion: (name) => `改用「${name}」`,
+    partyEntryInRoomLabel: '目前包廂成員',
     introSkip: '跳過 Skip →',
     startPartySync: '全員同步開戰！',
     waitingHost: '等待房主按下開始…',
@@ -419,6 +449,21 @@ export const TRANSLATIONS: Record<UiLang, UiStrings> = {
     roomFullTitle: (m) => `Room is Full (Max ${m} Players)`,
     roomFullDesc: 'Return to the jukebox lobby to host a new room, or try again later.',
     roomFullBackBtn: 'Back to Lobby / Host New Room',
+    partyEntryJoinTitle: 'Enter Nickname to Join Party',
+    partyEntryHostTitle: 'Enter Host Nickname',
+    partyEntryRoomCodeLabel: 'ROOM',
+    partyEntryNameLabel: 'Player Nickname (must be unique in room)',
+    partyEntryConfirmJoin: 'Enter Room',
+    partyEntryConfirmHost: 'Create & Enter Room',
+    partyEntryCancel: 'Back to Lobby',
+    partyEntryChecking: 'Checking players currently in room…',
+    partyEntryOccupied: (n, m) => `${n} / ${m} players in room`,
+    partyEntryNoHostYet: 'No host detected yet — enter nickname to join & wait',
+    partyEntryEmptyError: 'Please enter a nickname before joining',
+    partyEntryDuplicateError: (name) => `"${name}" is already taken in this room. Please choose another name.`,
+    partyEntryNameOk: '✓ Nickname available',
+    partyEntryUseSuggestion: (name) => `Use "${name}"`,
+    partyEntryInRoomLabel: 'In Room',
     introSkip: 'Skip →',
     startPartySync: 'Start Synced Battle!',
     waitingHost: 'Waiting for host to start…',
@@ -573,6 +618,21 @@ export const TRANSLATIONS: Record<UiLang, UiStrings> = {
     roomFullTitle: (m) => `このルームは満員です（上限 ${m} 人）`,
     roomFullDesc: 'ロビーに戻って新しいルームを作成するか、しばらくしてからお試しください。',
     roomFullBackBtn: 'ロビーに戻る / 新規ルーム作成',
+    partyEntryJoinTitle: 'ニックネームを入力して参加',
+    partyEntryHostTitle: 'ホスト名を入力して作成',
+    partyEntryRoomCodeLabel: 'ルーム',
+    partyEntryNameLabel: 'プレイヤー名（ルーム内で重複不可）',
+    partyEntryConfirmJoin: 'ルームに入る',
+    partyEntryConfirmHost: '作成して入る',
+    partyEntryCancel: 'ロビーへ戻る',
+    partyEntryChecking: '参加中メンバーを確認中…',
+    partyEntryOccupied: (n, m) => `現在 ${n} / ${m} 人が参加中`,
+    partyEntryNoHostYet: 'ホスト未検出・ニックネーム入力で入室待機できます',
+    partyEntryEmptyError: '参加する前にニックネームを入力してください',
+    partyEntryDuplicateError: (name) => `「${name}」はすでに使用されています。別の名前にしてください`,
+    partyEntryNameOk: '✓ このニックネームは使用可能です',
+    partyEntryUseSuggestion: (name) => `「${name}」を使う`,
+    partyEntryInRoomLabel: '現在のメンバー',
     introSkip: 'スキップ →',
     startPartySync: '全員で一斉スタート！',
     waitingHost: 'ホストの開始を待っています…',
@@ -727,6 +787,21 @@ export const TRANSLATIONS: Record<UiLang, UiStrings> = {
     roomFullTitle: (m) => `Ruang Penuh (Maks ${m} Pemain)`,
     roomFullDesc: 'Kembali ke lobi untuk membuat ruang baru atau coba lagi nanti.',
     roomFullBackBtn: 'Kembali ke Lobi / Buat Ruang',
+    partyEntryJoinTitle: 'Masukkan Nama untuk Gabung',
+    partyEntryHostTitle: 'Masukkan Nama Host',
+    partyEntryRoomCodeLabel: 'RUANG',
+    partyEntryNameLabel: 'Nama Pemain (harus unik di ruang)',
+    partyEntryConfirmJoin: 'Masuk Ruang',
+    partyEntryConfirmHost: 'Buat & Masuk',
+    partyEntryCancel: 'Kembali',
+    partyEntryChecking: 'Memeriksa daftar pemain di ruang…',
+    partyEntryOccupied: (n, m) => `${n} / ${m} pemain di dalam ruang`,
+    partyEntryNoHostYet: 'Host belum terdeteksi — masukkan nama untuk masuk',
+    partyEntryEmptyError: 'Masukkan nama panggilan terlebih dahulu',
+    partyEntryDuplicateError: (name) => `"${name}" sudah dipakai pemain lain di ruang ini. Pilih nama lain.`,
+    partyEntryNameOk: '✓ Nama tersedia',
+    partyEntryUseSuggestion: (name) => `Pakai "${name}"`,
+    partyEntryInRoomLabel: 'Pemain Saat Ini',
     introSkip: 'Lewati →',
     startPartySync: 'Mulai Serentak!',
     waitingHost: 'Menunggu host memulai…',

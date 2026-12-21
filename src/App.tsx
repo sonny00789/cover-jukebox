@@ -46,6 +46,7 @@ import {
   isSupabaseConfigured,
   type PartyConnectionStatus,
   type PartyMessage,
+  type PartyPresenceInfo,
   type PartyTransport,
 } from './partyTransport';
 import { TRANSLATIONS, UI_LANGS, type UiLang } from './i18n';
@@ -72,6 +73,54 @@ import { renderResultCardDataUrl } from './utils/resultCardCanvas';
 const STORAGE_KEY = 'whos_cover_prefs_v5';
 const LANG_KEY = 'whos_cover_lang_v2';
 const TOUR_DONE_KEY = 'whos_cover_tour_done_v2';
+const PLAYER_NAME_KEY = 'whos_cover_player_name_v1';
+
+function cleanPlayerName(raw: string): string {
+  return raw.trim().replace(/\s+/g, ' ').slice(0, 16);
+}
+
+function normalizePlayerName(raw: string): string {
+  return cleanPlayerName(raw).toLowerCase();
+}
+
+function suggestUniqueName(
+  baseRaw: string,
+  taken: PartyPresenceInfo[],
+  selfId: string
+): string {
+  const baseClean = cleanPlayerName(baseRaw) || 'Guest';
+  const stem = baseClean.replace(/[_\s#]\d+$/, '').trim() || baseClean;
+  const takenSet = new Set(
+    taken.filter((p) => p.id !== selfId).map((p) => normalizePlayerName(p.name))
+  );
+  for (let n = 2; n <= 99; n++) {
+    const suffix = `_${n}`;
+    const candidate = `${stem.slice(0, Math.max(1, 16 - suffix.length))}${suffix}`;
+    if (!takenSet.has(normalizePlayerName(candidate))) return candidate;
+  }
+  return `${stem.slice(0, 11)}_${Math.floor(100 + Math.random() * 900)}`;
+}
+
+function loadSavedPlayerName(): string {
+  if (typeof window === 'undefined') return '';
+  try {
+    return cleanPlayerName(window.localStorage.getItem(PLAYER_NAME_KEY) || '');
+  } catch {
+    return '';
+  }
+}
+
+function savePlayerName(name: string) {
+  if (typeof window === 'undefined') return;
+  try {
+    const cleaned = cleanPlayerName(name);
+    if (cleaned) {
+      window.localStorage.setItem(PLAYER_NAME_KEY, cleaned);
+    }
+  } catch {
+    // ignore
+  }
+}
 
 const YEAR_RANGES = [
   { id: '2017-2026', min: 2017, max: 2026 },
@@ -191,6 +240,8 @@ export default function App() {
     const saved = window.localStorage.getItem(LANG_KEY) as UiLang | null;
     return saved && TRANSLATIONS[saved] ? saved : 'ZH';
   });
+  const uiLangRef = useRef<UiLang>(uiLang);
+  uiLangRef.current = uiLang;
   const t = TRANSLATIONS[uiLang];
 
   useEffect(() => {
@@ -233,6 +284,7 @@ export default function App() {
   const [playMode, setPlayMode] = useState<'solo' | 'party'>('solo');
   const [showTour, setShowTour] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
+    if (new URLSearchParams(window.location.search).get('room')) return false;
     try {
       return !window.localStorage.getItem(TOUR_DONE_KEY);
     } catch {
@@ -281,7 +333,9 @@ export default function App() {
 
   // Party state
   const [playerId] = useState(() => `p_${Math.random().toString(36).slice(2, 10)}`);
-  const [playerName, setPlayerName] = useState('COVER Fan');
+  const [playerName, setPlayerName] = useState(() => loadSavedPlayerName());
+  const playerNameRef = useRef(playerName);
+  playerNameRef.current = playerName;
   const [roomCode, setRoomCode] = useState('');
   const [joinCodeInput, setJoinCodeInput] = useState('');
   const [isHost, setIsHost] = useState(false);
@@ -293,6 +347,27 @@ export default function App() {
   const [qrDataUrl, setQrDataUrl] = useState('');
   const [copiedLink, setCopiedLink] = useState(false);
   const transportRef = useRef<PartyTransport | null>(null);
+  const peekTransportRef = useRef<PartyTransport | null>(null);
+  const helloTimersRef = useRef<number[]>([]);
+  const welcomeReceivedRef = useRef(false);
+
+  // Party entry nickname modal (triggered on QR/invite link, empty name, or duplicate-name rejection)
+  const [partyEntryModal, setPartyEntryModal] = useState<{
+    mode: 'join' | 'host';
+    roomCode: string;
+    fromInvite: boolean;
+  } | null>(null);
+  const [entryNameInput, setEntryNameInput] = useState('');
+  const [entryTouched, setEntryTouched] = useState(false);
+  const [entryServerError, setEntryServerError] = useState<string | null>(null);
+  const [peekRoster, setPeekRoster] = useState<PartyPresenceInfo[]>([]);
+  const [peekMaxPlayers, setPeekMaxPlayers] = useState<number>(20);
+  const [peekStatus, setPeekStatus] = useState<'idle' | 'checking' | 'ready' | 'no_host'>('idle');
+
+  const clearHelloTimers = () => {
+    helloTimersRef.current.forEach((id) => window.clearTimeout(id));
+    helloTimersRef.current = [];
+  };
 
   // Load COVER catalog
   useEffect(() => {
@@ -305,13 +380,132 @@ export default function App() {
       .catch((err) => setCatalogError(err.message || 'Catalog error'));
   }, []);
 
+  // QR code / invite link (?room=XXXXXX): enter invite nickname modal directly instead of only pre-filling lobby code
   useEffect(() => {
     const code = new URLSearchParams(window.location.search).get('room');
     if (code) {
+      const cleanCode = code.trim().toUpperCase().slice(0, 8);
+      if (!cleanCode) return;
       setPlayMode('party');
-      setJoinCodeInput(code.toUpperCase());
+      setJoinCodeInput(cleanCode);
+      setShowTour(false);
+      setEntryNameInput(loadSavedPlayerName());
+      setEntryTouched(false);
+      setEntryServerError(null);
+      setPeekRoster([]);
+      setPeekMaxPlayers(20);
+      setPeekStatus('checking');
+      setPartyEntryModal({ mode: 'join', roomCode: cleanCode, fromInvite: true });
     }
   }, []);
+
+  // Background live room-roster peek while the Party Entry Modal is open in join mode
+  useEffect(() => {
+    if (!partyEntryModal || partyEntryModal.mode !== 'join') {
+      peekTransportRef.current?.close();
+      peekTransportRef.current = null;
+      return;
+    }
+
+    const cleanCode = partyEntryModal.roomCode.trim().toUpperCase();
+    let gotSnapshot = false;
+    setPeekStatus('checking');
+
+    const mergePlayers = (incoming: PartyPresenceInfo[]) => {
+      if (!incoming.length) return;
+      gotSnapshot = true;
+      setPeekStatus('ready');
+      setPeekRoster((prev) => {
+        const byId = new Map<string, PartyPresenceInfo>();
+        prev.forEach((p) => byId.set(p.id, p));
+        incoming.forEach((p) => {
+          if (p.id && p.id !== playerId) {
+            byId.set(p.id, { id: p.id, name: cleanPlayerName(p.name) || 'Player', isHost: Boolean(p.isHost) });
+          }
+        });
+        return Array.from(byId.values());
+      });
+    };
+
+    const peek = createPartyTransport(
+      cleanCode,
+      (msg: PartyMessage) => {
+        if (msg.type === 'ROOM_SNAPSHOT' && Array.isArray(msg.players)) {
+          gotSnapshot = true;
+          setPeekStatus('ready');
+          setPeekRoster(
+            msg.players
+              .filter((p) => p.id !== playerId)
+              .map((p) => ({ id: p.id, name: cleanPlayerName(p.name) || 'Player', isHost: Boolean(p.isHost) }))
+          );
+          if (typeof msg.maxPlayers === 'number') {
+            setPeekMaxPlayers(Math.max(2, Math.min(20, msg.maxPlayers)));
+          }
+        } else if (msg.type === 'WELCOME' && Array.isArray(msg.players)) {
+          mergePlayers(msg.players);
+          if (typeof msg.settings?.maxPlayers === 'number') {
+            setPeekMaxPlayers(Math.max(2, Math.min(20, msg.settings.maxPlayers)));
+          }
+        } else if (msg.type === 'ROOM_SETTINGS' && typeof msg.settings?.maxPlayers === 'number') {
+          setPeekMaxPlayers(Math.max(2, Math.min(20, msg.settings.maxPlayers)));
+        } else if (msg.type === 'LEAVE' && msg.playerId) {
+          setPeekRoster((prev) => prev.filter((p) => p.id !== msg.playerId));
+        }
+      },
+      undefined,
+      undefined,
+      (leftIds) => {
+        const leftSet = new Set(leftIds);
+        setPeekRoster((prev) => prev.filter((p) => !leftSet.has(p.id)));
+      },
+      (onlinePlayers) => {
+        if (onlinePlayers.length > 0) {
+          gotSnapshot = true;
+          setPeekStatus('ready');
+          setPeekRoster(onlinePlayers.filter((p) => p.id !== playerId));
+        }
+      }
+    );
+    peekTransportRef.current = peek;
+    peek.send({ type: 'PEEK_ROOM', requesterId: playerId });
+
+    const retryTimer = window.setTimeout(() => {
+      if (!gotSnapshot) {
+        peek.send({ type: 'PEEK_ROOM', requesterId: playerId });
+      }
+    }, 800);
+
+    const noHostTimer = window.setTimeout(() => {
+      if (!gotSnapshot) {
+        setPeekStatus((prev) => (prev === 'checking' ? 'no_host' : prev));
+      }
+    }, 2400);
+
+    return () => {
+      window.clearTimeout(retryTimer);
+      window.clearTimeout(noHostTimer);
+      peek.close();
+      if (peekTransportRef.current === peek) {
+        peekTransportRef.current = null;
+      }
+    };
+  }, [partyEntryModal?.mode, partyEntryModal?.roomCode, playerId]);
+
+  // Cleanup party transports on page unload
+  useEffect(() => {
+    const handleUnload = () => {
+      if (transportRef.current) {
+        transportRef.current.send({ type: 'LEAVE', playerId });
+      }
+    };
+    window.addEventListener('beforeunload', handleUnload);
+    return () => {
+      window.removeEventListener('beforeunload', handleUnload);
+      clearHelloTimers();
+      peekTransportRef.current?.close();
+      transportRef.current?.close();
+    };
+  }, [playerId]);
 
   useEffect(() => {
     savePrefs(settings);
@@ -822,16 +1016,75 @@ export default function App() {
     });
   };
 
-  const connectParty = (code: string, hostFlag: boolean) => {
+  const openPartyEntryModal = (
+    mode: 'join' | 'host',
+    code: string,
+    opts?: {
+      fromInvite?: boolean;
+      initialName?: string;
+      initialRoster?: PartyPresenceInfo[];
+      initialMaxPlayers?: number;
+      serverError?: string | null;
+    }
+  ) => {
+    const cleanCode = code.trim().toUpperCase().slice(0, 8);
+    setEntryNameInput(
+      opts?.initialName !== undefined ? opts.initialName : cleanPlayerName(playerNameRef.current)
+    );
+    setEntryTouched(Boolean(opts?.serverError));
+    setEntryServerError(opts?.serverError ?? null);
+    setPeekRoster(opts?.initialRoster ?? []);
+    setPeekMaxPlayers(opts?.initialMaxPlayers ?? 20);
+    setPeekStatus(opts?.initialRoster && opts.initialRoster.length > 0 ? 'ready' : mode === 'join' ? 'checking' : 'idle');
+    setPartyEntryModal({
+      mode,
+      roomCode: cleanCode,
+      fromInvite: Boolean(opts?.fromInvite),
+    });
+  };
+
+  const cancelPartyEntryModal = () => {
+    peekTransportRef.current?.close();
+    peekTransportRef.current = null;
+    setPartyEntryModal(null);
+    setEntryServerError(null);
+    if (typeof window !== 'undefined' && window.location.search.includes('room=')) {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('room');
+      window.history.replaceState({}, '', url.toString());
+    }
+  };
+
+  const connectParty = (code: string, hostFlag: boolean, overrideName?: string) => {
     // Keep currently playing jukebox song uninterrupted while hosting/joining a Party Room!
+    clearHelloTimers();
+    peekTransportRef.current?.close();
+    peekTransportRef.current = null;
     transportRef.current?.close();
-    const cleanCode = code.trim().toUpperCase();
+    transportRef.current = null;
+
+    const cleanCode = code.trim().toUpperCase().slice(0, 8);
+    const resolvedName =
+      cleanPlayerName(overrideName !== undefined ? overrideName : playerNameRef.current) ||
+      (hostFlag ? 'Host' : 'Guest');
+    setPlayerName(resolvedName);
+    playerNameRef.current = resolvedName;
+    savePlayerName(resolvedName);
+
     setRoomCode(cleanCode);
     setIsHost(hostFlag);
     setIsRoomFull(false);
-    setPartyPlayers([
-      { id: playerId, name: playerName.trim() || 'Player', isHost: hostFlag, score: 0, answeredCurrent: false },
-    ]);
+    welcomeReceivedRef.current = hostFlag;
+
+    const initialSelf: PartyPlayer = {
+      id: playerId,
+      name: resolvedName,
+      isHost: hostFlag,
+      score: 0,
+      answeredCurrent: false,
+    };
+    partyPlayersRef.current = [initialSelf];
+    setPartyPlayers([initialSelf]);
     setScreen('party_room');
 
     const shareUrl = `${window.location.origin}${window.location.pathname}?room=${cleanCode}`;
@@ -839,12 +1092,35 @@ export default function App() {
       .then(setQrDataUrl)
       .catch(() => {});
 
+    const toPresenceList = (list: PartyPlayer[]): PartyPresenceInfo[] =>
+      list.map((p) => ({ id: p.id, name: p.name, isHost: p.isHost }));
+
+    const sendRoomSnapshot = (tr: PartyTransport, requesterId?: string) => {
+      if (!hostFlag) return;
+      tr.send({
+        type: 'ROOM_SNAPSHOT',
+        requesterId,
+        players: toPresenceList(partyPlayersRef.current),
+        maxPlayers: Math.max(2, Math.min(20, settingsRef.current.maxPlayers || 8)),
+        settings: settingsRef.current,
+      });
+    };
+
     const transport = createPartyTransport(
       cleanCode,
       (msg: PartyMessage) => {
+        if (msg.type === 'PEEK_ROOM') {
+          if (hostFlag) {
+            sendRoomSnapshot(transport, msg.requesterId);
+          }
+          return;
+        }
         if (msg.type === 'HELLO' && msg.player && msg.player.id !== playerId) {
+          const incomingName = cleanPlayerName(msg.player.name) || 'Guest';
+          const incomingNorm = normalizePlayerName(incomingName);
           const alreadyInRoom = partyPlayersRef.current.some((p) => p.id === msg.player!.id);
           const currentCap = Math.max(2, Math.min(20, settingsRef.current.maxPlayers || 8));
+
           if (hostFlag && !alreadyInRoom && partyPlayersRef.current.length >= currentCap) {
             transport.send({
               type: 'ROOM_FULL',
@@ -853,40 +1129,131 @@ export default function App() {
             });
             return;
           }
-          setPartyPlayers((prev) => {
-            if (prev.some((p) => p.id === msg.player!.id)) {
-              return prev.map((p) =>
-                p.id === msg.player!.id ? { ...p, name: msg.player!.name, isHost: msg.player!.isHost } : p
-              );
-            }
-            if (prev.length >= currentCap) return prev;
-            return [...prev, { ...msg.player!, score: 0, answeredCurrent: false }];
-          });
+
+          // Authoritative Host duplicate-name check (prevents simultaneous join race conditions)
+          const hasDuplicateName = partyPlayersRef.current.some(
+            (p) => p.id !== msg.player!.id && normalizePlayerName(p.name) === incomingNorm
+          );
+          if (hostFlag && hasDuplicateName) {
+            transport.send({
+              type: 'NAME_TAKEN',
+              playerId: msg.player.id,
+              attemptedName: incomingName,
+              takenNames: partyPlayersRef.current.map((p) => p.name),
+              players: toPresenceList(partyPlayersRef.current),
+              maxPlayers: currentCap,
+            });
+            return;
+          }
+
+          let nextPlayers: PartyPlayer[];
+          if (alreadyInRoom) {
+            nextPlayers = partyPlayersRef.current.map((p) =>
+              p.id === msg.player!.id ? { ...p, name: incomingName, isHost: msg.player!.isHost } : p
+            );
+          } else if (partyPlayersRef.current.length >= currentCap) {
+            nextPlayers = partyPlayersRef.current;
+          } else {
+            nextPlayers = [
+              ...partyPlayersRef.current,
+              { id: msg.player.id, name: incomingName, isHost: msg.player.isHost, score: 0, answeredCurrent: false },
+            ];
+          }
+          partyPlayersRef.current = nextPlayers;
+          setPartyPlayers(nextPlayers);
+
           if (hostFlag) {
             transport.send({
               type: 'WELCOME',
-              player: { id: playerId, name: playerName.trim() || 'Host', isHost: true },
+              player: { id: playerId, name: resolvedName, isHost: true },
+              players: toPresenceList(nextPlayers),
               settings: settingsRef.current,
             });
             transport.send({
               type: 'ROOM_SETTINGS',
               settings: settingsRef.current,
             });
+            sendRoomSnapshot(transport);
           }
+        } else if (msg.type === 'NAME_TAKEN' && !hostFlag && msg.playerId === playerId) {
+          welcomeReceivedRef.current = true;
+          clearHelloTimers();
+          transport.close();
+          if (transportRef.current === transport) {
+            transportRef.current = null;
+          }
+          setScreen('lobby');
+          const rejectedRoster: PartyPresenceInfo[] = Array.isArray(msg.players)
+            ? msg.players.filter((p) => p.id !== playerId)
+            : (msg.takenNames || []).map((n, idx) => ({ id: `taken_${idx}`, name: n, isHost: idx === 0 }));
+          const attempted = cleanPlayerName(msg.attemptedName || resolvedName) || resolvedName;
+          openPartyEntryModal('join', cleanCode, {
+            fromInvite: window.location.search.includes('room='),
+            initialName: attempted,
+            initialRoster: rejectedRoster,
+            initialMaxPlayers: typeof msg.maxPlayers === 'number' ? msg.maxPlayers : settingsRef.current.maxPlayers,
+            serverError: TRANSLATIONS[uiLangRef.current].partyEntryDuplicateError(attempted),
+          });
         } else if (msg.type === 'ROOM_FULL' && !hostFlag && msg.playerId === playerId) {
+          welcomeReceivedRef.current = true;
+          clearHelloTimers();
           if (typeof msg.maxPlayers === 'number') {
             setSettings((s) => ({ ...s, maxPlayers: Math.max(2, Math.min(20, msg.maxPlayers!)) }));
           }
           setIsRoomFull(true);
           transport.close();
-          transportRef.current = null;
-        } else if (msg.type === 'WELCOME' && msg.player && msg.player.id !== playerId) {
-          setPartyPlayers((prev) => {
-            if (prev.some((p) => p.id === msg.player!.id)) return prev;
-            const currentCap = Math.max(2, Math.min(20, settingsRef.current.maxPlayers || 8));
-            if (prev.length >= currentCap) return prev;
-            return [...prev, { ...msg.player!, score: 0, answeredCurrent: false }];
-          });
+          if (transportRef.current === transport) {
+            transportRef.current = null;
+          }
+        } else if (msg.type === 'WELCOME') {
+          welcomeReceivedRef.current = true;
+          clearHelloTimers();
+          const currentCap = Math.max(
+            2,
+            Math.min(20, Number(msg.settings?.maxPlayers) || settingsRef.current.maxPlayers || 8)
+          );
+          if (Array.isArray(msg.players) && msg.players.length > 0) {
+            setPartyPlayers((prev) => {
+              const prevMap = new Map(prev.map((p) => [p.id, p]));
+              const merged: PartyPlayer[] = [];
+              const seen = new Set<string>();
+              msg.players!.forEach((rp) => {
+                if (seen.has(rp.id)) return;
+                seen.add(rp.id);
+                const old = prevMap.get(rp.id);
+                merged.push({
+                  id: rp.id,
+                  name: cleanPlayerName(rp.name) || 'Player',
+                  isHost: Boolean(rp.isHost),
+                  score: old?.score ?? 0,
+                  answeredCurrent: old?.answeredCurrent ?? false,
+                  lastCorrect: old?.lastCorrect,
+                });
+              });
+              if (!seen.has(playerId)) {
+                merged.push(
+                  prevMap.get(playerId) || {
+                    id: playerId,
+                    name: resolvedName,
+                    isHost: hostFlag,
+                    score: 0,
+                    answeredCurrent: false,
+                  }
+                );
+              }
+              const capped = merged.slice(0, currentCap);
+              partyPlayersRef.current = capped;
+              return capped;
+            });
+          } else if (msg.player && msg.player.id !== playerId) {
+            setPartyPlayers((prev) => {
+              if (prev.some((p) => p.id === msg.player!.id)) return prev;
+              if (prev.length >= currentCap) return prev;
+              const next = [...prev, { ...msg.player!, score: 0, answeredCurrent: false }];
+              partyPlayersRef.current = next;
+              return next;
+            });
+          }
           if (msg.settings) {
             setSettings((s) => ({
               ...s,
@@ -901,7 +1268,10 @@ export default function App() {
             maxPlayers: Math.max(2, Math.min(20, Number(msg.settings.maxPlayers) || s.maxPlayers)),
           }));
         } else if (msg.type === 'LEAVE' && msg.playerId && msg.playerId !== playerId) {
-          setPartyPlayers((prev) => prev.filter((p) => p.id !== msg.playerId));
+          const next = partyPlayersRef.current.filter((p) => p.id !== msg.playerId);
+          partyPlayersRef.current = next;
+          setPartyPlayers(next);
+          if (hostFlag) sendRoomSnapshot(transport);
         } else if (msg.type === 'START_SYNC' && msg.payload?.questions) {
           const syncedQs: QuizQuestion[] = msg.payload.questions;
           if (msg.settings) setSettings((s) => ({ ...s, ...msg.settings }));
@@ -952,14 +1322,85 @@ export default function App() {
         }
       },
       (status) => setPartyStatus(status),
-      { id: playerId, name: playerName.trim() || 'Player', isHost: hostFlag }
+      { id: playerId, name: resolvedName, isHost: hostFlag },
+      (leftIds) => {
+        const leftSet = new Set(leftIds.filter((id) => id !== playerId));
+        if (leftSet.size === 0) return;
+        const next = partyPlayersRef.current.filter((p) => !leftSet.has(p.id));
+        if (next.length !== partyPlayersRef.current.length) {
+          partyPlayersRef.current = next;
+          setPartyPlayers(next);
+          if (hostFlag) sendRoomSnapshot(transport);
+        }
+      }
     );
     transportRef.current = transport;
     if (!hostFlag) {
-      transport.send({
-        type: 'HELLO',
-        player: { id: playerId, name: playerName.trim() || 'Player', isHost: false },
-      });
+      const sendHello = () => {
+        if (welcomeReceivedRef.current || transportRef.current !== transport) return;
+        transport.send({
+          type: 'HELLO',
+          player: { id: playerId, name: resolvedName, isHost: false },
+        });
+      };
+      sendHello();
+      helloTimersRef.current = [
+        window.setTimeout(sendHello, 1100),
+        window.setTimeout(sendHello, 2500),
+      ];
+    }
+  };
+
+  const handleCreateRoomClick = () => {
+    const clean = cleanPlayerName(playerName);
+    const newCode = generateRoomCode();
+    if (!clean) {
+      openPartyEntryModal('host', newCode, { fromInvite: false, initialName: '' });
+      return;
+    }
+    connectParty(newCode, true, clean);
+  };
+
+  const handleJoinRoomClick = () => {
+    const cleanCode = joinCodeInput.trim().toUpperCase().slice(0, 8);
+    if (!cleanCode) return;
+    const clean = cleanPlayerName(playerName);
+    if (!clean) {
+      openPartyEntryModal('join', cleanCode, { fromInvite: false, initialName: '' });
+      return;
+    }
+    connectParty(cleanCode, false, clean);
+  };
+
+  const handleConfirmPartyEntry = (e?: React.FormEvent) => {
+    e?.preventDefault();
+    if (!partyEntryModal) return;
+    setEntryTouched(true);
+    const clean = cleanPlayerName(entryNameInput);
+    if (!clean) return;
+    if (partyEntryModal.mode === 'join') {
+      const isDup = peekRoster.some(
+        (p) => p.id !== playerId && normalizePlayerName(p.name) === normalizePlayerName(clean)
+      );
+      if (isDup) return;
+      if (peekRoster.length >= peekMaxPlayers) return;
+    }
+
+    const targetCode = partyEntryModal.roomCode;
+    const targetIsHost = partyEntryModal.mode === 'host';
+    const hadSupabasePeek = Boolean(peekTransportRef.current && peekTransportRef.current.mode === 'supabase');
+
+    peekTransportRef.current?.close();
+    peekTransportRef.current = null;
+    setPartyEntryModal(null);
+    setEntryServerError(null);
+
+    if (hadSupabasePeek) {
+      window.setTimeout(() => {
+        connectParty(targetCode, targetIsHost, clean);
+      }, 90);
+    } else {
+      connectParty(targetCode, targetIsHost, clean);
     }
   };
 
@@ -1014,9 +1455,13 @@ export default function App() {
     if (screen !== 'party_room' && screen !== 'lobby') {
       engineRef.current?.stop();
     }
+    clearHelloTimers();
     setIsRoomFull(false);
-    transportRef.current?.close();
-    transportRef.current = null;
+    if (transportRef.current) {
+      transportRef.current.send({ type: 'LEAVE', playerId });
+      transportRef.current.close();
+      transportRef.current = null;
+    }
     if (typeof window !== 'undefined' && window.location.search.includes('room=')) {
       const url = new URL(window.location.href);
       url.searchParams.delete('room');
@@ -2007,7 +2452,7 @@ export default function App() {
                             </div>
                             <div className="start-bezel-well shrink-0 h-full">
                               <button
-                                onClick={() => connectParty(generateRoomCode(), true)}
+                                onClick={handleCreateRoomClick}
                                 disabled={filteredSongs.length < 4}
                                 className="start-glass-bar h-full rounded-[6px] text-[10.5px] sm:text-[11px] font-black flex items-center justify-center gap-1 px-2.5 whitespace-nowrap cursor-pointer disabled:opacity-45"
                               >
@@ -2028,7 +2473,7 @@ export default function App() {
                             />
                             <div className="hw-key-slot shrink-0 h-full">
                               <button
-                                onClick={() => joinCodeInput.trim() && connectParty(joinCodeInput, false)}
+                                onClick={handleJoinRoomClick}
                                 disabled={!joinCodeInput.trim()}
                                 className="hw-key h-full rounded-[5px] text-[10.5px] sm:text-[11px] font-black flex items-center justify-center gap-1 px-2.5 whitespace-nowrap cursor-pointer disabled:opacity-45"
                               >
@@ -2369,7 +2814,7 @@ export default function App() {
       </main>
 
       {/* ==================== INTERACTIVE SPOTLIGHT GUIDED WALKTHROUGH ==================== */}
-      {!showIntro && showTour && screen === 'lobby' && (
+      {!showIntro && !partyEntryModal && showTour && screen === 'lobby' && (
         <SpotlightTour
           steps={t.tourSteps}
           stepIndex={tourStep}
@@ -2382,6 +2827,241 @@ export default function App() {
           onFinish={finishTour}
         />
       )}
+
+      {/* ==================== CNC BRUSHED-ALUMINUM PARTY NICKNAME ENTRY MODAL ==================== */}
+      {!showIntro && partyEntryModal && (() => {
+        const cleanedEntry = cleanPlayerName(entryNameInput);
+        const isJoinMode = partyEntryModal.mode === 'join';
+        const isDuplicateName =
+          isJoinMode &&
+          Boolean(cleanedEntry) &&
+          peekRoster.some(
+            (p) => p.id !== playerId && normalizePlayerName(p.name) === normalizePlayerName(cleanedEntry)
+          );
+        const isPeekFull = isJoinMode && peekRoster.length >= peekMaxPlayers;
+        const suggestedName = isDuplicateName
+          ? suggestUniqueName(cleanedEntry, peekRoster, playerId)
+          : '';
+        const canSubmit = Boolean(cleanedEntry) && !isDuplicateName && !isPeekFull;
+
+        return (
+          <div
+            className="fixed inset-0 z-50 bg-[#040912]/84 flex items-center justify-center p-4"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="party-entry-modal-title"
+          >
+            <form
+              onSubmit={handleConfirmPartyEntry}
+              className="cnc-faceplate w-full max-w-md !rounded-[12px] overflow-hidden shadow-[0_24px_60px_rgba(0,0,0,0.92),0_0_0_2px_rgba(12,20,34,0.95)]"
+            >
+              <span aria-hidden="true" className="pointer-events-none absolute top-[6px] left-[6px] w-[5px] h-[5px] rounded-full bg-slate-700 border border-slate-900 shadow-[0_0.5px_0_rgba(255,255,255,0.65)] z-20" />
+              <span aria-hidden="true" className="pointer-events-none absolute top-[6px] right-[6px] w-[5px] h-[5px] rounded-full bg-slate-700 border border-slate-900 shadow-[0_0.5px_0_rgba(255,255,255,0.65)] z-20" />
+              <span aria-hidden="true" className="pointer-events-none absolute bottom-[6px] left-[6px] w-[5px] h-[5px] rounded-full bg-slate-700 border border-slate-900 shadow-[0_0.5px_0_rgba(255,255,255,0.65)] z-20" />
+              <span aria-hidden="true" className="pointer-events-none absolute bottom-[6px] right-[6px] w-[5px] h-[5px] rounded-full bg-slate-700 border border-slate-900 shadow-[0_0.5px_0_rgba(255,255,255,0.65)] z-20" />
+
+              {/* Top Engraved CNC Header Bar */}
+              <div className="px-4 py-2.5 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="w-6 h-6 rounded-[5px] bg-[#0c1524] border border-slate-600/80 shadow-[inset_0_1.5px_4px_rgba(0,0,0,0.9)] flex items-center justify-center shrink-0">
+                    <Users className="w-3.5 h-3.5 text-[#5ce1ff]" />
+                  </span>
+                  <h3
+                    id="party-entry-modal-title"
+                    className="font-black text-[#0f1b2d] text-sm leading-tight truncate drop-shadow-[0_1px_0_rgba(255,255,255,0.55)]"
+                  >
+                    {isJoinMode ? t.partyEntryJoinTitle : t.partyEntryHostTitle}
+                  </h3>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <span className="px-2 py-0.5 rounded-[4px] bg-[#0c1524] border border-slate-700/90 shadow-[inset_0_1.5px_4px_rgba(0,0,0,0.9),0_1px_0_rgba(255,255,255,0.5)] text-[10.5px] font-mono font-black text-[#6ee7ff] tracking-wider">
+                    {t.partyEntryRoomCodeLabel} #{partyEntryModal.roomCode}
+                  </span>
+                  <div className="hw-key-slot">
+                    <button
+                      type="button"
+                      onClick={cancelPartyEntryModal}
+                      aria-label="Close"
+                      className="hw-key p-1 rounded-[4px] cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div className="cnc-groove" />
+
+              {/* Recessed Dark-Glass Room Roster & Occupancy Monitor (Join Mode) */}
+              {isJoinMode && (
+                <>
+                  <div className="px-4 py-2.5">
+                    <div className="rounded-[7px] bg-gradient-to-b from-[#0b1322] via-[#101c30] to-[#09111e] border border-slate-700/90 shadow-[inset_0_3px_10px_rgba(0,0,0,0.92),0_1px_0_rgba(255,255,255,0.6)] p-2.5 space-y-2">
+                      <div className="flex items-center justify-between gap-2 text-[11px] font-bold">
+                        <span className="inline-flex items-center gap-1.5 text-[#7ee8ff]">
+                          <span
+                            className={`w-[7px] h-[7px] rounded-full border border-slate-950 ${
+                              isPeekFull
+                                ? 'bg-amber-400 shadow-[0_0_6px_#fbbf24]'
+                                : peekStatus === 'ready'
+                                  ? 'bg-emerald-400 shadow-[0_0_6px_#34d399]'
+                                  : 'bg-sky-400 animate-pulse shadow-[0_0_6px_#38bdf8]'
+                            }`}
+                          />
+                          {peekStatus === 'checking' && peekRoster.length === 0
+                            ? t.partyEntryChecking
+                            : peekRoster.length > 0
+                              ? t.partyEntryOccupied(peekRoster.length, peekMaxPlayers)
+                              : t.partyEntryNoHostYet}
+                        </span>
+                      </div>
+
+                      {peekRoster.length > 0 && (
+                        <div className="space-y-1">
+                          <div className="text-[9.5px] font-mono font-bold uppercase tracking-wider text-slate-400">
+                            {t.partyEntryInRoomLabel}
+                          </div>
+                          <div className="flex flex-wrap gap-1.5 max-h-[72px] overflow-y-auto jb-scroll">
+                            {peekRoster.map((p) => {
+                              const collides =
+                                Boolean(cleanedEntry) &&
+                                normalizePlayerName(p.name) === normalizePlayerName(cleanedEntry);
+                              return (
+                                <span
+                                  key={p.id}
+                                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-[4px] text-[10.5px] font-black border ${
+                                    collides
+                                      ? 'bg-rose-500/25 border-rose-400 text-rose-200'
+                                      : 'ticket-paper-surface border-slate-400/75 text-[#0f172a]'
+                                  }`}
+                                >
+                                  {p.isHost && (
+                                    <Crown
+                                      className={`w-3 h-3 shrink-0 ${
+                                        collides ? 'text-rose-200' : 'text-[#0284c7]'
+                                      }`}
+                                    />
+                                  )}
+                                  <span>{p.name}</span>
+                                </span>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                  <div className="cnc-groove" />
+                </>
+              )}
+
+              {/* Nickname Input Console & Duplicate-Name Guard */}
+              <div className="px-4 py-3 space-y-2">
+                <label
+                  htmlFor="party-entry-nickname-input"
+                  className="block text-[11px] font-black text-[#121f32] drop-shadow-[0_1px_0_rgba(255,255,255,0.5)]"
+                >
+                  {t.partyEntryNameLabel}
+                </label>
+                <input
+                  id="party-entry-nickname-input"
+                  type="text"
+                  value={entryNameInput}
+                  onChange={(e) => {
+                    setEntryNameInput(e.target.value);
+                    setEntryTouched(true);
+                    if (entryServerError) setEntryServerError(null);
+                  }}
+                  placeholder={t.nicknamePlaceholder}
+                  maxLength={16}
+                  autoFocus
+                  disabled={isPeekFull}
+                  className={`w-full px-3 py-2.5 rounded-[7px] bg-gradient-to-b from-[#0b1322] to-[#122036] border shadow-[inset_0_2px_6px_rgba(0,0,0,0.9),0_1px_0_rgba(255,255,255,0.55)] text-sm font-black text-[#f4f7fb] placeholder:text-slate-400 focus:outline-none disabled:opacity-50 ${
+                    isDuplicateName || entryServerError || (entryTouched && !cleanedEntry)
+                      ? 'border-rose-400 focus:border-rose-300'
+                      : 'border-slate-700/90 focus:border-[#38e2ff]'
+                  }`}
+                />
+
+                {/* Inline Guard Feedback */}
+                {isPeekFull ? (
+                  <div className="rounded-[6px] bg-[#1a1308] border border-amber-400/60 px-2.5 py-2 text-[11px] font-bold text-amber-200 flex items-start gap-1.5">
+                    <AlertCircle className="w-3.5 h-3.5 text-amber-300 shrink-0 mt-0.5" />
+                    <div>
+                      <div>{t.roomFullTitle(peekMaxPlayers)}</div>
+                      <div className="text-[10.5px] text-amber-200/80 font-medium mt-0.5">
+                        {t.roomFullDesc}
+                      </div>
+                    </div>
+                  </div>
+                ) : isDuplicateName ? (
+                  <div className="rounded-[6px] bg-[#210d14] border border-rose-400/65 px-2.5 py-2 text-[11px] font-bold text-rose-200 space-y-1.5">
+                    <div className="flex items-start gap-1.5">
+                      <AlertCircle className="w-3.5 h-3.5 text-rose-300 shrink-0 mt-0.5" />
+                      <span>{t.partyEntryDuplicateError(cleanedEntry)}</span>
+                    </div>
+                    {suggestedName && (
+                      <div className="flex items-center">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEntryNameInput(suggestedName);
+                            setEntryTouched(true);
+                            setEntryServerError(null);
+                          }}
+                          className="hw-key px-2.5 py-0.5 rounded-[4px] text-[10.5px] font-black cursor-pointer"
+                        >
+                          {t.partyEntryUseSuggestion(suggestedName)}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                ) : entryServerError ? (
+                  <div className="rounded-[6px] bg-[#210d14] border border-rose-400/65 px-2.5 py-2 text-[11px] font-bold text-rose-200 flex items-start gap-1.5">
+                    <AlertCircle className="w-3.5 h-3.5 text-rose-300 shrink-0 mt-0.5" />
+                    <span>{entryServerError}</span>
+                  </div>
+                ) : entryTouched && !cleanedEntry ? (
+                  <div className="text-[11px] font-black text-rose-700 flex items-center gap-1">
+                    <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                    <span>{t.partyEntryEmptyError}</span>
+                  </div>
+                ) : cleanedEntry ? (
+                  <div className="text-[11px] font-black text-emerald-800 drop-shadow-[0_1px_0_rgba(255,255,255,0.5)]">
+                    {t.partyEntryNameOk}
+                  </div>
+                ) : null}
+              </div>
+
+              <div className="cnc-groove" />
+
+              {/* Footer Action Bar */}
+              <div className="px-4 py-2.5 flex items-center gap-2">
+                <div className="hw-key-slot shrink-0">
+                  <button
+                    type="button"
+                    onClick={cancelPartyEntryModal}
+                    className="hw-key h-[38px] px-3.5 rounded-[5px] text-xs font-black cursor-pointer"
+                  >
+                    {t.partyEntryCancel}
+                  </button>
+                </div>
+                <div className="start-bezel-well flex-1 h-[38px]">
+                  <button
+                    type="submit"
+                    disabled={!canSubmit}
+                    className="start-glass-bar w-full h-full rounded-[6px] text-xs sm:text-[13px] font-black tracking-wide flex items-center justify-center cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+                  >
+                    <span className="relative z-10">
+                      {isJoinMode ? t.partyEntryConfirmJoin : t.partyEntryConfirmHost}
+                    </span>
+                  </button>
+                </div>
+              </div>
+            </form>
+          </div>
+        );
+      })()}
 
       {/* ==================== CNC BRUSHED-ALUMINUM OSHI TALENT INDEX DRAWER ==================== */}
       {showTalentPicker && (
