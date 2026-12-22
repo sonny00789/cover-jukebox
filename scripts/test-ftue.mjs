@@ -43,7 +43,7 @@ class MemoryStorage {
   const validTargets = new Set(['marquee', 'setup-deck', 'start']);
   for (const lang of ['ZH', 'EN', 'JP', 'ID']) {
     const tr = i18n.TRANSLATIONS[lang];
-    assert.ok(tr.welcomeModal.playNowBtn && tr.welcomeModal.tourBtn, `Missing welcomeModal copy for ${lang}`);
+    assert.ok(tr.welcomeModal.title && tr.welcomeModal.playNowBtn && tr.welcomeModal.tourBtn, `Missing welcomeModal copy for ${lang}`);
     assert.equal(tr.lobbyTour3Steps.length, 3, `${lang} lobbyTour3Steps must be strictly 3 steps`);
     for (const step of tr.lobbyTour3Steps) {
       assert.ok(validTargets.has(step.targetId), `Invalid targetId ${step.targetId} in ${lang}`);
@@ -52,6 +52,11 @@ class MemoryStorage {
     for (const key of ['quiz_q1_cue', 'quiz_q1_reveal', 'quiz_q2_controls', 'hesitate_extend', 'result_rank_share', 'first_arch_knock']) {
       assert.ok(tr.coachBubbles[key]?.tag && tr.coachBubbles[key]?.message, `Missing coachBubble ${lang}.${key}`);
     }
+  }
+  // Onboarding / guide dialog headers must never hard-truncate titles with CSS ellipsis
+  for (const rel of ['src/components/WelcomeChoiceModal.tsx', 'src/components/SpotlightTour.tsx', 'src/components/RulesModal.tsx', 'src/components/AnchoredCoachBubble.tsx']) {
+    const src = fs.readFileSync(path.join(root, rel), 'utf8');
+    assert.equal(/\btruncate\b/.test(src), false, `${rel} must not use CSS truncate on guide/modal labels`);
   }
 }
 

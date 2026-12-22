@@ -49,10 +49,10 @@ export const RulesModal: React.FC<RulesModalProps> = ({ onClose, labels }) => {
         <span aria-hidden="true" className="pointer-events-none absolute bottom-[6px] right-[6px] w-[5px] h-[5px] rounded-full bg-slate-700 border border-slate-900 shadow-[0_0.5px_0_rgba(255,255,255,0.65)] z-20" />
 
         {/* Header */}
-        <div className="px-4 py-2.5 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 min-w-0">
-            <span className="w-[7px] h-[7px] rounded-full bg-[#27c7ff] border border-slate-900 shadow-[0_0_6px_#27c7ff] shrink-0" />
-            <h2 className="text-sm sm:text-base font-black text-[#0f1b2d] truncate drop-shadow-[0_1px_0_rgba(255,255,255,0.55)]">
+        <div className="px-4 py-2.5 flex items-start justify-between gap-2">
+          <div className="flex items-start gap-2 min-w-0 flex-1 pt-[1px]">
+            <span className="w-[7px] h-[7px] mt-[6px] rounded-full bg-[#27c7ff] border border-slate-900 shadow-[0_0_6px_#27c7ff] shrink-0" />
+            <h2 className="text-sm sm:text-base font-black text-[#0f1b2d] leading-snug break-words drop-shadow-[0_1px_0_rgba(255,255,255,0.55)]">
               {labels.modalTitle}
             </h2>
           </div>

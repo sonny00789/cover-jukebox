@@ -419,9 +419,9 @@ export const AudioReactiveArch: React.FC<AudioReactiveArchProps> = ({
 
       const fx = fxStateRef.current;
       const stage = fx.stage;
-      const pulseAge = fx.pulseStartTs > 0 ? (now - fx.pulseStartTs) / 1000 : 99;
-      const detachAge = fx.detachStartTs > 0 ? (now - fx.detachStartTs) / 1000 : -1;
-      const reigniteAge = fx.reigniteStartTs > 0 ? (now - fx.reigniteStartTs) / 1000 : -1;
+      const pulseAge = fx.pulseStartTs > 0 ? Math.max(0, (now - fx.pulseStartTs) / 1000) : 99;
+      const detachAge = fx.detachStartTs > 0 ? Math.max(0, (now - fx.detachStartTs) / 1000) : -1;
+      const reigniteAge = fx.reigniteStartTs > 0 ? Math.max(0, (now - fx.reigniteStartTs) / 1000) : -1;
 
       const isCompact = w < 640;
       const tubeW = isCompact ? 15 : 22;
@@ -612,13 +612,15 @@ export const AudioReactiveArch: React.FC<AudioReactiveArchProps> = ({
       ctx.stroke();
 
       // Traveling high-voltage plasma shockwave radiating outward from the top-right clamp on each knock!
-      if (pulseAge < 0.72) {
+      if (pulseAge >= 0 && pulseAge < 0.72) {
         const waveP = pulseAge / 0.72;
         const waveR = 30 + waveP * (w * 0.95);
         const waveAlpha = (1 - waveP) * 0.92;
         const ox = w - inset - cornerR * 0.5;
         const oy = inset + cornerR * 0.35;
-        const radG = ctx.createRadialGradient(ox, oy, Math.max(2, waveR - 95), ox, oy, waveR + 30);
+        const outerR = Math.max(8, waveR + 30);
+        const innerR = Math.max(2, Math.min(outerR - 1, waveR - 95));
+        const radG = ctx.createRadialGradient(ox, oy, innerR, ox, oy, outerR);
         radG.addColorStop(0, 'rgba(255, 255, 255, 0)');
         radG.addColorStop(0.55, `rgba(255, 255, 255, ${waveAlpha})`);
         radG.addColorStop(0.85, stage >= 2 ? `rgba(255, 195, 45, ${waveAlpha * 0.85})` : `rgba(126, 249, 255, ${waveAlpha * 0.85})`);
@@ -1074,8 +1076,9 @@ export const AudioReactiveArch: React.FC<AudioReactiveArchProps> = ({
         </svg>
       )}
 
-      {/* Cabinet Assembly: ONE Permanent Stationary Base (z-10) + Perforated Detaching B-Version Fascia Plate (z-25) */}
-      <div className="relative z-10">
+      {/* Cabinet Assembly: Stationary Base (z-10, behind z-30 arch) + Perforated Detaching Fascia (z-35, drops IN FRONT OF z-30 arch!)
+          Wrapper intentionally omits z-index so it does not trap detachLayerRef inside a lower stacking context. */}
+      <div className="relative">
         {/* PERMANENT STATIC CABINET: MV, Split-Flap/Countdown, Spectrum, Vinyl Chamber & Apron NEVER unmount or move! */}
         <div
           ref={cabinetRef}
@@ -1112,17 +1115,19 @@ export const AudioReactiveArch: React.FC<AudioReactiveArchProps> = ({
           </div>
         </div>
 
-        {/* DETACHABLE PERFORATED BRUSHED-ALUMINUM FASCIA + B-VERSION DIGITAL PANELS ONLY (z-25)
+        {/* DETACHABLE PERFORATED BRUSHED-ALUMINUM FASCIA + B-VERSION DIGITAL PANELS ONLY (z-35 > z-30 neon arch, < z-40 knock hotspot)
             ZERO filter:drop-shadow -> 100% GPU compositor-thread transform+opacity animation (locked 60/120fps, zero audio stutter!) */}
         {showDetachOverlay && (
           <div
             ref={detachLayerRef}
+            data-testid="detach-fascia-layer"
             style={{
               transformOrigin: '96% 4%',
               backfaceVisibility: 'hidden',
               contain: 'layout style',
+              zIndex: 35,
             }}
-            className="pointer-events-none absolute top-0 left-0 right-0 bottom-[22px] z-25 will-change-transform"
+            className="pointer-events-none absolute top-0 left-0 right-0 bottom-[22px] z-[35] will-change-transform"
           >
             <div
               style={fasciaClipPathD ? { clipPath: `url(#${clipId})` } : undefined}

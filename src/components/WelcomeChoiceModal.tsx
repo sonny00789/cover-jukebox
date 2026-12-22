@@ -60,23 +60,23 @@ export const WelcomeChoiceModal: React.FC<WelcomeChoiceModalProps> = ({
       }}
     >
       <div
-        className={`w-full max-w-[430px] overflow-hidden ftue-hint-enter ${
+        className={`w-full max-w-[468px] overflow-hidden ftue-hint-enter ${
           isDigital
             ? 'digital-faceplate !rounded-[12px] shadow-[0_24px_60px_rgba(0,0,0,0.92),0_0_28px_rgba(56,226,255,0.22)]'
             : 'cnc-faceplate !rounded-[12px] shadow-[0_24px_60px_rgba(0,0,0,0.9)]'
         }`}
       >
         {/* Header */}
-        <div className="px-4 py-2.5 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 min-w-0">
-            <span className="w-[7px] h-[7px] rounded-full bg-[#38e2ff] shadow-[0_0_8px_#38e2ff] shrink-0" />
-            <span
-              className={`text-[13px] sm:text-[14px] font-black tracking-wide truncate ${
+        <div className="px-4 py-2.5 flex items-start justify-between gap-2.5">
+          <div className="flex items-start gap-2 min-w-0 flex-1 pt-[1px]">
+            <span className="w-[7px] h-[7px] mt-[5px] rounded-full bg-[#38e2ff] shadow-[0_0_8px_#38e2ff] shrink-0" />
+            <h2
+              className={`text-[13px] sm:text-[14px] font-black tracking-wide leading-snug break-keep [overflow-wrap:break-word] ${
                 isDigital ? 'text-[#eef8ff]' : 'text-[#0e1a2c]'
               }`}
             >
               {title}
-            </span>
+            </h2>
           </div>
           <button
             type="button"
@@ -125,7 +125,7 @@ export const WelcomeChoiceModal: React.FC<WelcomeChoiceModalProps> = ({
             data-audio-self-handled="1"
             data-welcome-play="1"
             onClick={onPlayNow}
-            className="digital-primary-btn w-full h-[44px] px-4 rounded-[8px] text-[14.5px] font-black tracking-wide inline-flex items-center justify-center gap-2 cursor-pointer"
+            className="digital-primary-btn w-full min-h-[44px] py-2 px-4 rounded-[8px] text-[14.5px] font-black tracking-wide inline-flex items-center justify-center gap-2 text-center leading-snug cursor-pointer"
           >
             <span>{playNowBtn}</span>
             <ArrowRight className="w-4 h-4 shrink-0" />
@@ -135,7 +135,7 @@ export const WelcomeChoiceModal: React.FC<WelcomeChoiceModalProps> = ({
             type="button"
             data-welcome-tour="1"
             onClick={onStartTour}
-            className="digital-secondary-btn w-full h-[38px] px-4 rounded-[8px] text-[12.5px] font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+            className="digital-secondary-btn w-full min-h-[38px] py-1.5 px-4 rounded-[8px] text-[12.5px] font-bold inline-flex items-center justify-center gap-1.5 text-center leading-snug cursor-pointer"
           >
             <Compass className="w-3.5 h-3.5 text-[#5ce6ff] shrink-0" />
             <span>{tourBtn}</span>

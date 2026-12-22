@@ -154,7 +154,7 @@ export const SpotlightTour: React.FC<SpotlightTourProps> = ({
   const margin = 14;
   const gap = 16;
   const isOverviewStep = step?.targetId === '__overview__';
-  const cw = Math.min(isOverviewStep ? 430 : 358, viewport.w - margin * 2);
+  const cw = Math.min(isOverviewStep ? 440 : 376, viewport.w - margin * 2);
   const ch = cardSize.h || (isOverviewStep ? 310 : 230);
 
   let placement: Placement = 'center';
@@ -246,9 +246,9 @@ export const SpotlightTour: React.FC<SpotlightTourProps> = ({
           <span className="absolute -bottom-[4px] -right-[4px] w-3.5 h-3.5 border-b-[3px] border-r-[3px] border-[#e2ecf7] rounded-br-[4px]" />
 
           {/* Riveted CNC Aluminum Step Tag pinned to spotlight upper-left */}
-          <span className="absolute -top-[14px] left-3 px-2.5 py-[2.5px] rounded-[5px] bg-gradient-to-b from-[#dce4ee] via-[#b4c0cf] to-[#8a97a9] text-[#0c1626] border border-slate-900/90 font-mono text-[10px] font-black tracking-wider shadow-[0_3px_8px_rgba(0,0,0,0.65),inset_0_1px_0_rgba(255,255,255,0.9)] whitespace-nowrap flex items-center gap-1.5">
-            <span className="w-[5px] h-[5px] rounded-full bg-[#27c7ff] border border-slate-900 shadow-[0_0_5px_#27c7ff]" />
-            {String(stepIndex + 1).padStart(2, '0')} · {step.pill}
+          <span className="absolute -top-[14px] left-3 max-w-[calc(100vw-32px)] px-2.5 py-[2.5px] rounded-[5px] bg-gradient-to-b from-[#dce4ee] via-[#b4c0cf] to-[#8a97a9] text-[#0c1626] border border-slate-900/90 font-mono text-[10px] font-black tracking-wider shadow-[0_3px_8px_rgba(0,0,0,0.65),inset_0_1px_0_rgba(255,255,255,0.9)] leading-tight flex items-center gap-1.5">
+            <span className="w-[5px] h-[5px] rounded-full bg-[#27c7ff] border border-slate-900 shadow-[0_0_5px_#27c7ff] shrink-0" />
+            <span>{String(stepIndex + 1).padStart(2, '0')} · {step.pill}</span>
           </span>
         </div>
       ) : (
@@ -330,9 +330,9 @@ export const SpotlightTour: React.FC<SpotlightTourProps> = ({
 
           {/* ZONE 1: Header Bar */}
           <div className="px-4 py-2 flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 min-w-0">
+            <div className="flex items-center flex-wrap gap-x-2 gap-y-1 min-w-0">
               <span
-                className={`text-[11px] font-black tracking-wide truncate ${
+                className={`text-[11px] font-black tracking-wide leading-tight ${
                   isDigital
                     ? 'text-[#8eeeff]'
                     : 'text-[#101c2e] drop-shadow-[0_1px_0_rgba(255,255,255,0.55)]'
@@ -475,7 +475,7 @@ export const SpotlightTour: React.FC<SpotlightTourProps> = ({
                   className="digital-secondary-btn w-full h-[36px] px-2 rounded-[6px] text-xs font-black inline-flex items-center justify-center gap-1 min-w-0 cursor-pointer disabled:opacity-35"
                 >
                   <ChevronLeft className="w-3.5 h-3.5 shrink-0" />
-                  <span className="truncate">{prevLabel}</span>
+                  <span className="whitespace-nowrap">{prevLabel}</span>
                 </button>
                 {!isLast ? (
                   <button
@@ -483,7 +483,7 @@ export const SpotlightTour: React.FC<SpotlightTourProps> = ({
                     onClick={() => onStepChange(stepIndex + 1)}
                     className="digital-primary-btn w-full h-[36px] px-2 rounded-[6px] text-xs font-black inline-flex items-center justify-center gap-1 min-w-0 cursor-pointer"
                   >
-                    <span className="truncate">{nextLabel}</span>
+                    <span className="whitespace-nowrap">{nextLabel}</span>
                     <ChevronRight className="w-3.5 h-3.5 shrink-0" />
                   </button>
                 ) : (
@@ -492,7 +492,7 @@ export const SpotlightTour: React.FC<SpotlightTourProps> = ({
                     onClick={onFinish}
                     className="digital-primary-btn w-full h-[36px] px-2 rounded-[6px] text-xs font-black inline-flex items-center justify-center gap-1 min-w-0 cursor-pointer"
                   >
-                    <span className="truncate">{startLabel}</span>
+                    <span className="whitespace-nowrap">{startLabel}</span>
                   </button>
                 )}
               </>
@@ -506,7 +506,7 @@ export const SpotlightTour: React.FC<SpotlightTourProps> = ({
                     className="hw-key w-full h-[32px] px-2 rounded-[5px] text-xs font-black inline-flex items-center justify-center gap-1 min-w-0 cursor-pointer disabled:opacity-35"
                   >
                     <ChevronLeft className="w-3.5 h-3.5 shrink-0" />
-                    <span className="truncate">{prevLabel}</span>
+                    <span className="whitespace-nowrap">{prevLabel}</span>
                   </button>
                 </div>
                 <div className="start-bezel-well h-[36px] !p-[2.5px] !rounded-[7px] min-w-0">
@@ -516,7 +516,7 @@ export const SpotlightTour: React.FC<SpotlightTourProps> = ({
                       onClick={() => onStepChange(stepIndex + 1)}
                       className="start-glass-bar w-full h-full px-2 rounded-[5px] text-xs font-black inline-flex items-center justify-center gap-1 min-w-0 cursor-pointer"
                     >
-                      <span className="relative z-10 truncate">{nextLabel}</span>
+                      <span className="relative z-10 whitespace-nowrap">{nextLabel}</span>
                       <ChevronRight className="w-3.5 h-3.5 relative z-10 shrink-0" />
                     </button>
                   ) : (
@@ -525,7 +525,7 @@ export const SpotlightTour: React.FC<SpotlightTourProps> = ({
                       onClick={onFinish}
                       className="start-glass-bar w-full h-full px-2 rounded-[5px] text-xs font-black inline-flex items-center justify-center gap-1 min-w-0 cursor-pointer"
                     >
-                      <span className="relative z-10 truncate">{startLabel}</span>
+                      <span className="relative z-10 whitespace-nowrap">{startLabel}</span>
                     </button>
                   )}
                 </div>

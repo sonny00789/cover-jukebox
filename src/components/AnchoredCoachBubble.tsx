@@ -210,10 +210,10 @@ export const AnchoredCoachBubble: React.FC<AnchoredCoachBubbleProps> = ({
         )}
 
         <div className="relative rounded-[10px] bg-gradient-to-b from-[#0e223d]/97 to-[#081528]/98 border border-[#5ce6ff]/80 shadow-[0_14px_34px_rgba(0,0,0,0.85),0_0_22px_rgba(56,226,255,0.28)] px-3 py-2.5">
-          <div className="flex items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1.5 text-[10px] font-black tracking-wider uppercase text-[#7eeeff]">
-              <span className="w-[6px] h-[6px] rounded-full bg-[#38e2ff] shadow-[0_0_6px_#38e2ff] animate-pulse shrink-0" />
-              {tag}
+          <div className="flex items-start justify-between gap-2">
+            <span className="inline-flex items-start gap-1.5 min-w-0 text-[10px] font-black tracking-wider uppercase leading-tight text-[#7eeeff]">
+              <span className="w-[6px] h-[6px] mt-[3px] rounded-full bg-[#38e2ff] shadow-[0_0_6px_#38e2ff] animate-pulse shrink-0" />
+              <span className="break-words">{tag}</span>
             </span>
             <button
               type="button"
