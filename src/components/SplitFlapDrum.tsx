@@ -25,6 +25,7 @@ const FullBleedChampagneGearDrum: React.FC<{ drumAngleDeg: number; side: 'left' 
   drumAngleDeg,
   side,
 }) => {
+  const boxRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const animRef = useRef({
     fromDeg: drumAngleDeg,
@@ -43,13 +44,14 @@ const FullBleedChampagneGearDrum: React.FC<{ drumAngleDeg: number; side: 'left' 
   }, [drumAngleDeg]);
 
   useEffect(() => {
+    const box = boxRef.current;
     const canvas = canvasRef.current;
-    if (!canvas) return;
+    if (!box || !canvas) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    let w = canvas.clientWidth || 32;
-    let h = canvas.clientHeight || 206;
+    let w = box.clientWidth || 32;
+    let h = box.clientHeight || 206;
     let dpr = Math.min(window.devicePixelRatio || 1, 2);
 
     const drawGear = (angleDeg: number) => {
@@ -165,13 +167,13 @@ const FullBleedChampagneGearDrum: React.FC<{ drumAngleDeg: number; side: 'left' 
     };
 
     const resize = () => {
-      if (!canvas) return;
-      const nw = canvas.clientWidth || 32;
-      const nh = canvas.clientHeight || 206;
+      if (!box || !canvas) return;
+      const nw = box.clientWidth || 32;
+      const nh = box.clientHeight || 206;
       const ndpr = Math.min(window.devicePixelRatio || 1, 2);
       const pxW = Math.max(1, Math.round(nw * ndpr));
       const pxH = Math.max(1, Math.round(nh * ndpr));
-      if (pxW === canvas.width && pxH === canvas.height) return;
+      if (pxW === canvas.width && pxH === canvas.height && nw === w && nh === h && ndpr === dpr) return;
       w = nw;
       h = nh;
       dpr = ndpr;
@@ -181,7 +183,7 @@ const FullBleedChampagneGearDrum: React.FC<{ drumAngleDeg: number; side: 'left' 
     };
     resize();
     const ro = new ResizeObserver(resize);
-    ro.observe(canvas);
+    ro.observe(box);
 
     // Cubic ease-out-back approximation matching Cover Drum's 840ms cubic-bezier(0.2, 1.07, 0.34, 1)
     const easeCoverDrum = (t: number) => {
@@ -213,11 +215,14 @@ const FullBleedChampagneGearDrum: React.FC<{ drumAngleDeg: number; side: 'left' 
 
   return (
     <div
-      className="hidden sm:flex items-stretch justify-center w-[32px] shrink-0 relative"
+      className="hidden sm:flex items-stretch justify-center w-[32px] min-h-0 shrink-0 relative"
       aria-hidden="true"
     >
-      <div className="relative w-full h-full rounded-[5px] bg-[#080e18] border border-slate-600/65 shadow-[inset_0_3px_10px_rgba(0,0,0,0.95)] overflow-hidden">
-        <canvas ref={canvasRef} className="w-full h-full block" />
+      <div
+        ref={boxRef}
+        className="relative w-full h-full min-h-0 rounded-[5px] bg-[#080e18] border border-slate-600/65 shadow-[inset_0_3px_10px_rgba(0,0,0,0.95)] overflow-hidden"
+      >
+        <canvas ref={canvasRef} className="absolute inset-0 w-full h-full block pointer-events-none" />
       </div>
     </div>
   );
@@ -336,7 +341,7 @@ export const MechanicalCoverDrum: React.FC<MechanicalCoverDrumProps> = ({
       onClick={onUnlockAudio}
       className="relative rounded-[12px] p-[5px] bg-gradient-to-b from-[#2b3646] via-[#151d2b] to-[#2d394a] border border-slate-800/90 shadow-[inset_0_4px_14px_rgba(0,0,0,0.92),0_1px_0_rgba(255,255,255,0.55)]"
     >
-      <div className="flex items-stretch gap-1.5">
+      <div className="flex items-stretch gap-1.5 max-h-[208px] sm:max-h-[214px]">
         {/* Left Full-Bleed Sculpted 3D Coaxial Steel + Muted Champagne Spur Gear Drum (100% full height & 1:1 cover sync!) */}
         <FullBleedChampagneGearDrum drumAngleDeg={reelAngle} side="left" />
 

@@ -25,31 +25,39 @@ export const BeatSpectrumMonitor: React.FC<BeatSpectrumMonitorProps> = ({
   isPlaying,
   youtubeLabel,
 }) => {
+  const boxRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const playingRef = useRef(isPlaying);
   playingRef.current = isPlaying;
 
   useEffect(() => {
+    const box = boxRef.current;
     const canvas = canvasRef.current;
-    if (!canvas) return;
+    if (!box || !canvas) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    let w = canvas.clientWidth || 320;
-    let h = canvas.clientHeight || 34;
+    let w = box.clientWidth || 320;
+    let h = box.clientHeight || 34;
     let dpr = Math.min(window.devicePixelRatio || 1, 2);
 
     const resize = () => {
-      if (!canvas) return;
-      w = Math.max(100, canvas.clientWidth || 320);
-      h = Math.max(24, canvas.clientHeight || 34);
-      dpr = Math.min(window.devicePixelRatio || 1, 2);
-      canvas.width = Math.round(w * dpr);
-      canvas.height = Math.round(h * dpr);
+      if (!box || !canvas) return;
+      const nextW = Math.max(100, box.clientWidth || 320);
+      const nextH = Math.max(24, box.clientHeight || 34);
+      const nextDpr = Math.min(window.devicePixelRatio || 1, 2);
+      const pxW = Math.round(nextW * nextDpr);
+      const pxH = Math.round(nextH * nextDpr);
+      if (pxW === canvas.width && pxH === canvas.height && nextW === w && nextH === h && nextDpr === dpr) return;
+      w = nextW;
+      h = nextH;
+      dpr = nextDpr;
+      canvas.width = pxW;
+      canvas.height = pxH;
     };
     resize();
     const ro = new ResizeObserver(resize);
-    ro.observe(canvas);
+    ro.observe(box);
 
     const levels = new Float32Array(BAND_COUNT).fill(0.18);
     const peaks = new Float32Array(BAND_COUNT).fill(0.28);
@@ -170,8 +178,10 @@ export const BeatSpectrumMonitor: React.FC<BeatSpectrumMonitorProps> = ({
             : 'border-slate-700/50 opacity-90'
         }`}
       >
-        {/* Persistent full-width 60fps LED spectrum canvas (NEVER unmounts on song load/switch!) */}
-        <canvas ref={canvasRef} className="w-full h-[34px] block" aria-hidden="true" />
+        {/* Persistent full-width 60fps LED spectrum canvas (out-of-flow inside fixed 34px box -> zero ResizeObserver feedback loop!) */}
+        <div ref={boxRef} className="relative w-full h-[34px] overflow-hidden" aria-hidden="true">
+          <canvas ref={canvasRef} className="absolute inset-0 w-full h-full block pointer-events-none" />
+        </div>
 
         {/* Bottom metadata (Branch · Gen | Artist · Year) & YouTube MV link bar */}
         <div className="flex items-center justify-between gap-2 text-[11px] font-black leading-none pt-1 border-t border-sky-400/20">
