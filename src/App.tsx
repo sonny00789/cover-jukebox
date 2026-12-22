@@ -31,6 +31,8 @@ import {
   ArrowUpRight,
   AlertCircle,
   ChevronDown,
+  BookOpen,
+  ArrowLeft,
 } from 'lucide-react';
 import type {
   AnswerRecord,
@@ -52,7 +54,14 @@ import {
   type PartyPresenceInfo,
   type PartyTransport,
 } from './partyTransport';
-import { TRANSLATIONS, UI_LANGS, type UiLang } from './i18n';
+import {
+  TRANSLATIONS,
+  UI_LANGS,
+  UI_LANG_HTML_CODES,
+  detectInitialUiLang,
+  mapCountryToUiLang,
+  type UiLang,
+} from './i18n';
 import {
   AnatomyVolumeFader,
   HorizontalSlotSlider,
@@ -61,17 +70,41 @@ import {
   VerticalTogglePair,
 } from './components/JukeboxHardware';
 import { AnatomyVinylChanger } from './components/AnatomyVinylChanger';
-import { AudioReactiveArch } from './components/AudioReactiveArch';
+import {
+  AudioReactiveArch,
+  type FasciaCutoutMap,
+  type FixedBayRect,
+} from './components/AudioReactiveArch';
 import { BeatSpectrumMonitor } from './components/BeatSpectrumMonitor';
 import { FlipCountdownClock } from './components/FlipCountdownClock';
+import { RulesModal } from './components/RulesModal';
 import { SpotlightTour } from './components/SpotlightTour';
 import { WhosCoverIntro } from './components/WhosCoverIntro';
+import {
+  DigitalGuideDeck,
+  DigitalLeaderboardModal,
+  DigitalPartyRoomLeft,
+  DigitalPartyRoomRight,
+  DigitalQuizCueDeck,
+  DigitalQuizOptionsDeck,
+  DigitalQuizTelemetryBar,
+  DigitalResultLeft,
+  DigitalResultRight,
+  DigitalSetupDeck,
+} from './components/DigitalDeckConsole';
 import {
   MechanicalCoverDrum,
   MechanicalPaperTicket,
   MechanicalQuizOptionDrum,
   getCleanJpTitle,
 } from './components/SplitFlapDrum';
+import {
+  playDetachSound,
+  playKnockSound,
+  preloadKnockFoley,
+  triggerKnockHaptic,
+  warmKnockFoley,
+} from './utils/knockSound';
 import {
   createBroadLeaderboardFilters,
   fetchLeaderboard,
@@ -80,11 +113,16 @@ import {
   type LeaderboardEntry,
   type LeaderboardFilterQuery,
 } from './leaderboardClient';
-import { renderResultCardDataUrl, type PartyStandingEntry } from './utils/resultCardCanvas';
+import type { PartyStandingEntry } from './utils/resultCardCanvas';
+import {
+  buildCatalogIndex,
+  fetchCoverCatalogFast,
+  queryCatalogIndex,
+  type CatalogIndex,
+} from './catalogIndex';
 
 const STORAGE_KEY = 'whos_cover_prefs_v5';
-const LANG_KEY = 'whos_cover_lang_v2';
-const TOUR_DONE_KEY = 'whos_cover_tour_done_v2';
+const LANG_MANUAL_KEY = 'whos_cover_lang_manual_v1';
 const PLAYER_NAME_KEY = 'whos_cover_player_name_v1';
 
 function cleanPlayerName(raw: string): string {
@@ -145,12 +183,12 @@ const QUESTION_COUNTS = [10, 15, 20, 25, 30];
 const TIME_LIMITS: (number | null)[] = [null, 30, 15];
 
 const CLIP_STAGES = [
-  { sec: 1, points: 1000 },
-  { sec: 3, points: 850 },
-  { sec: 5, points: 700 },
-  { sec: 10, points: 550 },
-  { sec: 15, points: 400 },
+  { sec: 1, points: 20 },
+  { sec: 3, points: 10 },
+  { sec: 5, points: 3 },
 ];
+const SKIP_PENALTY = -5;
+const WRONG_TIMEOUT_PENALTY = -10;
 
 function shuffle<T>(arr: T[]): T[] {
   const copy = [...arr];
@@ -231,23 +269,66 @@ export default function App() {
     }, 500);
   };
 
-  // Language state (ZH | EN | JP | ID)
-  const [uiLang, setUiLang] = useState<UiLang>(() => {
-    if (typeof window === 'undefined') return 'ZH';
-    const saved = window.localStorage.getItem(LANG_KEY) as UiLang | null;
-    return saved && TRANSLATIONS[saved] ? saved : 'ZH';
-  });
+  // Language state (ZH | EN | JP | ID) — Auto-detected from URL ?lang= -> Manual Choice -> Browser Locale -> Timezone -> Cloudflare Edge IP (/api/geo) -> Safe EN default
+  const initialLangDetection = useMemo(() => detectInitialUiLang(LANG_MANUAL_KEY), []);
+  const [uiLang, setUiLang] = useState<UiLang>(initialLangDetection.lang);
   const uiLangRef = useRef<UiLang>(uiLang);
   uiLangRef.current = uiLang;
+  const hasExplicitLangRef = useRef<boolean>(initialLangDetection.isExplicit);
   const t = TRANSLATIONS[uiLang];
 
-  useEffect(() => {
+  const handleSelectUiLang = (code: UiLang) => {
+    hasExplicitLangRef.current = true;
+    setUiLang(code);
     try {
-      window.localStorage.setItem(LANG_KEY, uiLang);
+      window.localStorage.setItem(LANG_MANUAL_KEY, code);
     } catch {
       // ignore
     }
+  };
+
+  // Sync <html lang="..."> cleanly for accessibility, font shaping, and browser translation heuristics
+  useEffect(() => {
+    if (typeof document !== 'undefined') {
+      document.documentElement.lang = UI_LANG_HTML_CODES[uiLang];
+    }
   }, [uiLang]);
+
+  // Refine automatic language using Cloudflare Pages Edge IP Geolocation (/api/geo) during opening splash
+  // Runs ONLY when visitor has no explicit ?lang=, no saved manual choice, and no explicit non-English browser locale!
+  useEffect(() => {
+    if (hasExplicitLangRef.current || typeof window === 'undefined' || typeof fetch === 'undefined') {
+      return;
+    }
+    const ctrl = new AbortController();
+    const tid = window.setTimeout(() => ctrl.abort(), 2400);
+    fetch('/api/geo', { signal: ctrl.signal, cache: 'no-store' })
+      .then((res) => {
+        if (!res.ok) return null;
+        const ct = res.headers.get('content-type') || '';
+        if (!ct.includes('application/json')) return null;
+        return res.json() as Promise<{ ok?: boolean; country?: string | null; suggestedLang?: UiLang | null }>;
+      })
+      .then((data) => {
+        if (!data || hasExplicitLangRef.current) return;
+        const resolved =
+          (data.suggestedLang && TRANSLATIONS[data.suggestedLang] ? data.suggestedLang : null) ||
+          mapCountryToUiLang(data.country);
+        if (resolved && resolved !== uiLangRef.current) {
+          setUiLang(resolved);
+        }
+      })
+      .catch(() => {
+        // Local preview or offline: silently keep instant browser-locale/timezone detection
+      })
+      .finally(() => {
+        window.clearTimeout(tid);
+      });
+    return () => {
+      window.clearTimeout(tid);
+      ctrl.abort();
+    };
+  }, []);
 
   // Catalog
   const [catalog, setCatalog] = useState<CoverCatalog | null>(null);
@@ -278,23 +359,38 @@ export default function App() {
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
 
-  // View & modals
-  const [screen, setScreen] = useState<'lobby' | 'party_room' | 'playing' | 'result'>('lobby');
+  // View & modals (3-State Mechanical Jukebox Flow: standby -> lobby -> playing -> result)
+  const [screen, setScreen] = useState<'standby' | 'lobby' | 'party_room' | 'playing' | 'result'>('standby');
   const screenRef = useRef(screen);
   screenRef.current = screen;
   const [playMode, setPlayMode] = useState<'solo' | 'party'>('solo');
   const playModeRef = useRef(playMode);
   playModeRef.current = playMode;
+  const [showRules, setShowRules] = useState(false);
+  // Always force SpotlightTour open on every page visit (unless joining a Party room directly via ?room= link)
   const [showTour, setShowTour] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
-    if (new URLSearchParams(window.location.search).get('room')) return false;
-    try {
-      return !window.localStorage.getItem(TOUR_DONE_KEY);
-    } catch {
-      return false;
-    }
+    return !new URLSearchParams(window.location.search).get('room');
   });
   const [tourStep, setTourStep] = useState(0);
+  // Dual parallel jukebox architecture (Infinite 4-click top-right clamp toggle: B <-> A <-> B <-> ...):
+  //  - 'B' (default): Modern Digital Hi-Fi Player UX (3-stage flow + Spectrum-matched OLED bays)
+  //  - 'A': Authentic mechanical CNC jukebox (upgraded knob popovers + 100% identical quiz fairness rules!)
+  const [jukeboxVersion, setJukeboxVersion] = useState<'B' | 'A'>('B');
+  const jukeboxVersionRef = useRef<'B' | 'A'>(jukeboxVersion);
+  jukeboxVersionRef.current = jukeboxVersion;
+  const [frameKnockCount, setFrameKnockCount] = useState(0);
+  const [frameKnockAnimKey, setFrameKnockAnimKey] = useState(0);
+  const [isFrameDetaching, setIsFrameDetaching] = useState(false);
+  const [fixedBayCutouts, setFixedBayCutouts] = useState<FasciaCutoutMap | null>(null);
+  const [fixedBayHeights, setFixedBayHeights] = useState<{
+    mv: number;
+    drum: number;
+    spectrum: number;
+  } | null>(null);
+  const cabinetRef = useRef<HTMLDivElement | null>(null);
+  const knockResetTimerRef = useRef<number | null>(null);
+  const detachTimerRef = useRef<number | null>(null);
   const [talentQuery, setTalentQuery] = useState('');
   const [showTalentPicker, setShowTalentPicker] = useState(false);
   const [talentPickerTarget, setTalentPickerTarget] = useState<'lobby' | 'leaderboard'>('lobby');
@@ -360,14 +456,18 @@ export default function App() {
   const [combo, setCombo] = useState(0);
   const [maxCombo, setMaxCombo] = useState(0);
   const [records, setRecords] = useState<AnswerRecord[]>([]);
+  const [lastOutcome, setLastOutcome] = useState<{
+    type: 'correct' | 'wrong' | 'skip' | 'timeout';
+    delta: number;
+  } | null>(null);
   const [timeLeft, setTimeLeft] = useState<number | null>(null);
 
-  // Audio state
+  // Audio state (Default volume 60% per UX feedback to prevent loud initial blast)
   const [isPlaying, setIsPlaying] = useState(false);
   const [isBuffering, setIsBuffering] = useState(false);
   const [audioUnlocked, setAudioUnlocked] = useState(false);
   const [audioPlayBlocked, setAudioPlayBlocked] = useState(false);
-  const [volume, setVolume] = useState(80);
+  const [volume, setVolume] = useState(60);
   const [isMuted, setIsMuted] = useState(false);
   const [audioNotice, setAudioNotice] = useState<string | null>(null);
   const [resolvedStartSec, setResolvedStartSec] = useState<number | null>(null);
@@ -416,13 +516,9 @@ export default function App() {
     helloTimersRef.current = [];
   };
 
-  // Load COVER catalog
+  // Load COVER catalog (compact dictionary-encoded JSON + prebuilt Uint16Array inverted index)
   useEffect(() => {
-    fetch('/data/cover-songs.json')
-      .then((res) => {
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        return res.json();
-      })
+    fetchCoverCatalogFast()
       .then((data: CoverCatalog) => setCatalog(data))
       .catch((err) => setCatalogError(err.message || 'Catalog error'));
   }, []);
@@ -566,9 +662,13 @@ export default function App() {
       onUnlockedChange: (ok) => setAudioUnlocked(ok),
       onClipEnded: () => {
         setIsPlaying(false);
-        // 附圖4: Auto-play next track in Lobby / Party Room / Result with mechanical drum swap!
+        // Auto-play next track in Standby / Lobby / Party Room / Result with mechanical drum swap!
         const s = screenRef.current;
-        if ((s === 'lobby' || s === 'party_room' || s === 'result') && catalogRef.current && !userPausedLobbyRef.current) {
+        if (
+          (s === 'standby' || s === 'lobby' || s === 'party_room' || s === 'result') &&
+          catalogRef.current &&
+          !userPausedLobbyRef.current
+        ) {
           spinRandomLobbyTrack(catalogRef.current, true);
         }
       },
@@ -676,7 +776,8 @@ export default function App() {
       engineRef.current?.preloadTrack(pick.id, 'vocal', pick.type === 'cover', pick.duration);
     }
     setLobbyTrack(pick);
-    const changerMounted = screenRef.current === 'lobby' || screenRef.current === 'playing';
+    const changerMounted =
+      screenRef.current === 'standby' || screenRef.current === 'lobby' || screenRef.current === 'playing';
     scheduleAudioAfterSwap(() => {
       engineRef.current?.playSmartClip(pick.id, 'vocal', pick.type === 'cover', null, null, pick.duration);
       if (upcoming) schedulePreload(upcoming, 'vocal', 650);
@@ -694,19 +795,20 @@ export default function App() {
     setLobbyTrack(initial);
   }, [catalog, lobbyTrack]);
 
-  // Track previous screen so returning from party_room or result -> lobby never interrupts the spinning jukebox song!
-  // Wait until the Who's COVER? opening motion-logo finishes (!showIntro) before starting lobby audio!
+  // Track previous screen so switching Standby <-> Lobby or returning from party_room/result never interrupts the spinning jukebox song!
+  // Wait until the Who's COVER? opening motion-logo finishes (!showIntro) before starting standby/lobby audio!
   const prevScreenRef = useRef(screen);
   useEffect(() => {
     const prev = prevScreenRef.current;
     prevScreenRef.current = screen;
-    if (!catalog || screen !== 'lobby' || showIntro) return;
+    const isPreviewOrSetup = screen === 'standby' || screen === 'lobby';
+    if (!catalog || !isPreviewOrSetup || showIntro) return;
     if (prev === 'playing') {
       introAudioStartedRef.current = true;
       spinRandomLobbyTrack(catalog, Boolean(lobbyTrackRef.current));
       return;
     }
-    // First entry into Lobby after intro finished automatically (not via Skip button):
+    // First entry after intro finished automatically (not via Skip button):
     if (!introAudioStartedRef.current) {
       introAudioStartedRef.current = true;
       const track = lobbyTrackRef.current || pickNextLobbySong(catalog);
@@ -727,7 +829,7 @@ export default function App() {
   // the user's VERY FIRST real tap (NOT a vertical scroll drag!) starts sound immediately (no Pause->Play dance!).
   useEffect(() => {
     if (showIntro || audioUnlocked || userPausedLobby || !lobbyTrack) return;
-    if (screen !== 'lobby' && screen !== 'party_room' && screen !== 'result') return;
+    if (screen !== 'standby' && screen !== 'lobby' && screen !== 'party_room' && screen !== 'result') return;
 
     let lastAttemptTs = 0;
     let touchStartPos: { x: number; y: number } | null = null;
@@ -784,25 +886,16 @@ export default function App() {
     return list;
   }, [catalog, settings.branch]);
 
+  const catalogIndex: CatalogIndex | null = useMemo(
+    () => (catalog ? buildCatalogIndex(catalog, YEAR_RANGES) : null),
+    [catalog]
+  );
+
   const filteredSongs = useMemo(() => {
-    if (!catalog) return [];
-    const yr = YEAR_RANGES.find((y) => y.id === settings.yearRange) || YEAR_RANGES[0];
-    const seenIds = new Set<string>();
-    const out: CoverSong[] = [];
-    for (const s of catalog.songs) {
-      if (settings.branch !== 'ALL' && s.branch !== settings.branch) continue;
-      if (settings.genFilter && s.gen !== settings.genFilter) continue;
-      if (settings.songType !== 'all' && s.type !== settings.songType) continue;
-      if (!settings.includeCollabs && s.isCollab) continue;
-      if (settings.talentFilter && s.talent !== settings.talentFilter) continue;
-      if (s.year < yr.min || s.year > yr.max) continue;
-      if (seenIds.has(s.id)) continue;
-      seenIds.add(s.id);
-      out.push(s);
-    }
-    return out;
+    if (!catalogIndex) return [];
+    return queryCatalogIndex(catalogIndex, settings, YEAR_RANGES);
   }, [
-    catalog,
+    catalogIndex,
     settings.branch,
     settings.genFilter,
     settings.songType,
@@ -914,6 +1007,7 @@ export default function App() {
     setClipStage(0);
     setChosenId(null);
     setIsRevealed(false);
+    setLastOutcome(null);
     setTimeLeft(activeSettings.timeLimit);
     questionStartTsRef.current = performance.now();
     lockedStartRef.current = null;
@@ -1039,8 +1133,12 @@ export default function App() {
       onUnlockedChange: (ok) => setAudioUnlocked(ok),
       onClipEnded: () => {
         setIsPlaying(false);
-        // 附圖4: Auto-play next track in Lobby, Party Room & Result screens!
-        if ((screen === 'lobby' || screen === 'party_room' || screen === 'result') && catalog && !userPausedLobbyRef.current) {
+        // Auto-play next track in Standby, Lobby, Party Room & Result screens!
+        if (
+          (screen === 'standby' || screen === 'lobby' || screen === 'party_room' || screen === 'result') &&
+          catalog &&
+          !userPausedLobbyRef.current
+        ) {
           spinRandomLobbyTrack(catalog, true);
         }
       },
@@ -1062,9 +1160,12 @@ export default function App() {
           return;
         }
 
-        // 2. If the track currently mid-swap in Lobby/Waiting Room/Result already failed preload, cut over immediately!
+        // 2. If the track currently mid-swap in Standby/Lobby/Waiting Room/Result already failed preload, cut over immediately!
         if (
-          (screenRef.current === 'lobby' || screenRef.current === 'party_room' || screenRef.current === 'result') &&
+          (screenRef.current === 'standby' ||
+            screenRef.current === 'lobby' ||
+            screenRef.current === 'party_room' ||
+            screenRef.current === 'result') &&
           lobbyTrackRef.current?.id === failedVideoId &&
           isSwappingRef.current &&
           catalog
@@ -1087,7 +1188,7 @@ export default function App() {
         if (failedVideoId) {
           badVideoIdsRef.current.add(failedVideoId);
         }
-        if ((screen === 'lobby' || screen === 'party_room' || screen === 'result') && catalog) {
+        if ((screen === 'standby' || screen === 'lobby' || screen === 'party_room' || screen === 'result') && catalog) {
           spinRandomLobbyTrack(catalog, true);
           return;
         }
@@ -1118,20 +1219,48 @@ export default function App() {
   useEffect(() => {
     if (screen !== 'playing' || isRevealed || timeLeft === null || isSwapping) return;
     if (timeLeft <= 0) {
-      handleAnswer(null);
+      handleAnswer(null, 'timeout');
       return;
     }
     const tid = window.setTimeout(() => setTimeLeft((v) => (v !== null ? v - 1 : null)), 1000);
     return () => window.clearTimeout(tid);
   }, [screen, isRevealed, timeLeft, isSwapping]);
 
-  // Keyboard shortcuts during Quiz: A-D or 1-4 to pick option, Enter for next track once revealed
+  // Keyboard shortcuts during Quiz: Space Play/Pause, ArrowRight Extend (1s->3s->5s), Enter Skip/Next, A-D/1-4 pick option
   useEffect(() => {
     if (screen !== 'playing' || !currentQuestion) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (showRules || showAbout || showLeaderboardModal) return;
+
+      if (e.code === 'Space') {
+        e.preventDefault();
+        if (isRevealed) {
+          if (isPlaying) {
+            engineRef.current?.pause();
+          } else {
+            playCurrentClip(clipStage, true);
+          }
+        } else if (isPlaying) {
+          engineRef.current?.pause();
+        } else {
+          playCurrentClip(clipStage, false);
+        }
+        return;
+      }
+
       if (!isRevealed) {
+        if (e.key === 'ArrowRight') {
+          e.preventDefault();
+          handleExtendClip();
+          return;
+        }
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          handleAnswer(null, 'skip');
+          return;
+        }
         const keyMap: Record<string, number> = {
           a: 0,
           b: 1,
@@ -1154,7 +1283,22 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [screen, currentQuestion, isRevealed, currentIndex, questions.length, clipStage, combo, score, playMode, isHost]);
+  }, [
+    screen,
+    currentQuestion,
+    isRevealed,
+    isPlaying,
+    currentIndex,
+    questions.length,
+    clipStage,
+    combo,
+    score,
+    playMode,
+    isHost,
+    showRules,
+    showAbout,
+    showLeaderboardModal,
+  ]);
 
   const buildQuiz = (): { qs: QuizQuestion[]; backups: CoverSong[] } | null => {
     if (!catalog || filteredSongs.length < 4) return null;
@@ -1238,6 +1382,7 @@ export default function App() {
     setClipStage(0);
     setChosenId(null);
     setIsRevealed(false);
+    setLastOutcome(null);
     setScore(0);
     setCombo(0);
     setMaxCombo(0);
@@ -1295,18 +1440,35 @@ export default function App() {
     }
   };
 
-  const handleAnswer = (songId: string | null) => {
+  const handleAnswer = (songId: string | null, reason?: 'skip' | 'timeout') => {
     if (isRevealed || !currentQuestion) return;
     setChosenId(songId);
     setIsRevealed(true);
 
-    const isCorrect = songId === currentQuestion.answer.id;
+    const isCorrect = songId !== null && songId === currentQuestion.answer.id;
     const responseMs = Math.max(80, Math.round(performance.now() - questionStartTsRef.current));
-    const basePoints = CLIP_STAGES[clipStage]?.points ?? 400;
+    const stagePoints = CLIP_STAGES[clipStage]?.points ?? 3;
     const newCombo = isCorrect ? combo + 1 : 0;
-    const comboBonus = isCorrect && newCombo >= 2 ? (newCombo - 1) * 100 : 0;
-    const earned = isCorrect ? basePoints + comboBonus : 0;
 
+    // Exact Scoring Rules (Max 20 pts per question):
+    // 1s -> +20 | 3s -> +10 | 5s -> +3 | Skip -> -5 | Wrong or Timeout -> -10
+    let earned = 0;
+    let outcomeType: 'correct' | 'wrong' | 'skip' | 'timeout' = 'wrong';
+    if (isCorrect) {
+      earned = stagePoints;
+      outcomeType = 'correct';
+    } else if (songId === null && reason === 'skip') {
+      earned = SKIP_PENALTY;
+      outcomeType = 'skip';
+    } else if (songId === null && reason === 'timeout') {
+      earned = WRONG_TIMEOUT_PENALTY;
+      outcomeType = 'timeout';
+    } else {
+      earned = WRONG_TIMEOUT_PENALTY;
+      outcomeType = 'wrong';
+    }
+
+    setLastOutcome({ type: outcomeType, delta: earned });
     setScore((s) => s + earned);
     setCombo(newCombo);
     setMaxCombo((m) => Math.max(m, newCombo));
@@ -1373,6 +1535,13 @@ export default function App() {
     const nextStage = clipStage + 1;
     setClipStage(nextStage);
     playCurrentClip(nextStage, false);
+  };
+
+  const handleSelectClipStage = (stageIdx: number) => {
+    // Strictly identical sequential progression (1s -> 3s -> 5s) across BOTH Version A & Version B for 100% fairness!
+    if (isRevealed || stageIdx < clipStage || stageIdx > clipStage + 1 || stageIdx >= CLIP_STAGES.length) return;
+    setClipStage(stageIdx);
+    playCurrentClip(stageIdx, false);
   };
 
   const handleNextQuestion = () => {
@@ -1892,6 +2061,7 @@ export default function App() {
     setClipStage(0);
     setChosenId(null);
     setIsRevealed(false);
+    setLastOutcome(null);
     setScore(0);
     setCombo(0);
     setMaxCombo(0);
@@ -1944,8 +2114,8 @@ export default function App() {
   };
 
   const leaveToLobby = () => {
-    // Only stop audio when aborting an active quiz; keep ambient jukebox track playing seamlessly from party_room & result!
-    if (screen !== 'party_room' && screen !== 'lobby' && screen !== 'result') {
+    // Only stop audio when aborting an active quiz; keep ambient jukebox track playing seamlessly from standby, party_room & result!
+    if (screen !== 'standby' && screen !== 'party_room' && screen !== 'lobby' && screen !== 'result') {
       engineRef.current?.stop();
     }
     clearHelloTimers();
@@ -1963,14 +2133,145 @@ export default function App() {
     setScreen('lobby');
   };
 
-  const finishTour = () => {
-    try {
-      window.localStorage.setItem(TOUR_DONE_KEY, '1');
-    } catch {
-      // ignore
+  const leaveToStandby = () => {
+    if (screen !== 'standby' && screen !== 'party_room' && screen !== 'lobby' && screen !== 'result') {
+      engineRef.current?.stop();
     }
+    clearHelloTimers();
+    setIsRoomFull(false);
+    if (transportRef.current) {
+      transportRef.current.send({ type: 'LEAVE', playerId });
+      transportRef.current.close();
+      transportRef.current = null;
+    }
+    if (typeof window !== 'undefined' && window.location.search.includes('room=')) {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('room');
+      window.history.replaceState({}, '', url.toString());
+    }
+    if (jukeboxVersion === 'A') {
+      setScreen('lobby');
+    } else {
+      setScreen('standby');
+    }
+  };
+
+  // Party mode strictly uses 15s / 30s time limit per scoring rules
+  useEffect(() => {
+    if (playMode === 'party' && settings.timeLimit === null) {
+      setSettings((s) => ({ ...s, timeLimit: 30 }));
+    }
+  }, [playMode, settings.timeLimit]);
+
+  useEffect(() => {
+    return () => {
+      if (knockResetTimerRef.current) window.clearTimeout(knockResetTimerRef.current);
+      if (detachTimerRef.current) window.clearTimeout(detachTimerRef.current);
+    };
+  }, []);
+
+  // Lazily fetch & quietly pre-decode Mixkit Foley MP3s after first user click -> 0ms decode hitch across infinite B<->A swaps!
+  useEffect(() => {
+    if (showIntro) return;
+    const tid = window.setTimeout(() => preloadKnockFoley(), 900);
+    const onFirstWarmGesture = () => {
+      warmKnockFoley();
+      window.removeEventListener('pointerdown', onFirstWarmGesture, true);
+    };
+    window.addEventListener('pointerdown', onFirstWarmGesture, { capture: true, passive: true });
+    return () => {
+      window.clearTimeout(tid);
+      window.removeEventListener('pointerdown', onFirstWarmGesture, true);
+    };
+  }, [showIntro]);
+
+  const handleArchKnock = () => {
+    if (isFrameDetaching) return;
+    if (knockResetTimerRef.current) {
+      window.clearTimeout(knockResetTimerRef.current);
+      knockResetTimerRef.current = null;
+    }
+
+    // Snapshot EVERY fixed internal bay (MV cover, Split-Flap/Countdown drum, Audio Spectrum, Vinyl Chamber)
+    // relative to the cabinet on click 1 so the perforated silver fascia punches exact rounded holes around them!
+    // Result: ZERO shared bays ever move, duplicate, or zoom!
+    if (frameKnockCount === 0) {
+      const cabEl = cabinetRef.current;
+      if (cabEl) {
+        const cab = cabEl.getBoundingClientRect();
+        const holes: FixedBayRect[] = [];
+        let mvH = 216;
+        let drumH = 74;
+        let spectrumH = 78;
+        cabEl.querySelectorAll<HTMLElement>('[data-fixed-bay]').forEach((el) => {
+          const r = el.getBoundingClientRect();
+          if (r.width > 16 && r.height > 16) {
+            const key = el.dataset.fixedBay;
+            if (key === 'mv') mvH = Math.round(r.height);
+            else if (key === 'drum') drumH = Math.round(r.height);
+            else if (key === 'spectrum') spectrumH = Math.round(r.height);
+            const radiusAttr = Number(el.dataset.fixedRadius || '11');
+            holes.push({
+              x: Math.max(0, Math.round(r.left - cab.left)),
+              y: Math.max(0, Math.round(r.top - cab.top)),
+              w: Math.round(r.width),
+              h: Math.round(r.height),
+              r: Number.isFinite(radiusAttr) ? radiusAttr : 11,
+            });
+          }
+        });
+        setFixedBayHeights({ mv: mvH, drum: drumH, spectrum: spectrumH });
+        setFixedBayCutouts({
+          cabinetW: Math.round(cab.width),
+          cabinetH: Math.max(0, Math.round(cab.height - 22)),
+          holes,
+        });
+      } else {
+        setFixedBayCutouts(null);
+        setFixedBayHeights(null);
+      }
+    }
+
+    const next = frameKnockCount + 1;
+    const sfxVol = isMuted ? 0 : Math.max(0.28, volume / 100);
+    setFrameKnockAnimKey((k) => k + 1);
+    triggerKnockHaptic(next);
+
+    if (next < 4) {
+      setFrameKnockCount(next);
+      playKnockSound(next, sfxVol);
+      knockResetTimerRef.current = window.setTimeout(() => {
+        setFrameKnockCount(0);
+        setFrameKnockAnimKey(0);
+        setFixedBayCutouts(null);
+        setFixedBayHeights(null);
+      }, 7000);
+    } else {
+      // Click 4: Swing current version's perforated silver fascia CCW around top-right clamp,
+      // pendulum-sway gently, then drop cleanly to toggle B <-> A infinitely without interrupting audio or gameplay!
+      const nextVersion: 'A' | 'B' = jukeboxVersionRef.current === 'B' ? 'A' : 'B';
+      setShowTour(false);
+      setFrameKnockCount(4);
+      setIsFrameDetaching(true);
+      playDetachSound(sfxVol);
+      if (detachTimerRef.current) window.clearTimeout(detachTimerRef.current);
+      detachTimerRef.current = window.setTimeout(() => {
+        setJukeboxVersion(nextVersion);
+        setIsFrameDetaching(false);
+        setFrameKnockCount(0);
+        setFrameKnockAnimKey(0);
+        setFixedBayCutouts(null);
+        setFixedBayHeights(null);
+        if (nextVersion === 'A' && screenRef.current === 'standby') {
+          setScreen('lobby');
+        }
+      }, 1480);
+    }
+  };
+
+  const finishTour = () => {
     setShowTour(false);
-    if (screen === 'lobby' && lobbyTrack && !isPlaying) {
+    if ((screen === 'standby' || screen === 'lobby') && lobbyTrack && !isPlaying) {
       engineRef.current?.playSmartClip(
         lobbyTrack.id,
         'vocal',
@@ -2129,6 +2430,7 @@ export default function App() {
     const totalP = partyStandings.length;
     const cleanSelfName = cleanPlayerName(playerName) || (isHost ? 'Host' : 'Player');
 
+    const { renderResultCardDataUrl } = await import('./utils/resultCardCanvas');
     return renderResultCardDataUrl({
       lang: uiLang,
       rankTitle: rank.title,
@@ -2515,24 +2817,23 @@ export default function App() {
       })),
     [t.questionsUnit]
   );
-  const timeKnobOptions = useMemo(
-    () =>
-      TIME_LIMITS.map((v) => ({
-        value: v === null ? 'none' : String(v),
-        label: v === null ? t.unlimited : `${v}${t.secondsUnit}`,
-        shortLabel:
-          v === null
-            ? uiLang === 'ZH'
-              ? '無限制'
-              : uiLang === 'JP'
-                ? '無制限'
-                : uiLang === 'ID'
-                  ? 'Bebas'
-                  : 'None'
-            : `${v}${t.secondsUnit}`,
-      })),
-    [t.secondsUnit, t.unlimited, uiLang]
-  );
+  const timeKnobOptions = useMemo(() => {
+    const allowed = playMode === 'party' ? TIME_LIMITS.filter((v) => v !== null) : TIME_LIMITS;
+    return allowed.map((v) => ({
+      value: v === null ? 'none' : String(v),
+      label: v === null ? t.unlimited : `${v}${t.secondsUnit}`,
+      shortLabel:
+        v === null
+          ? uiLang === 'ZH'
+            ? '無限制'
+            : uiLang === 'JP'
+              ? '無制限'
+              : uiLang === 'ID'
+                ? 'Bebas'
+                : 'None'
+          : `${v}${t.secondsUnit}`,
+    }));
+  }, [playMode, t.secondsUnit, t.unlimited, uiLang]);
   const yearKnobOptions = useMemo(
     () =>
       YEAR_RANGES.map((y) => ({
@@ -2658,7 +2959,8 @@ export default function App() {
 
   // Visual & transport playback state: reflect REAL audio state so mobile browsers never falsely show PAUSE
   // (which previously forced users to tap PAUSE then PLAY to get sound when autoplay was blocked!).
-  const isAmbientJukebox = screen === 'lobby' || screen === 'party_room' || screen === 'result';
+  const isAmbientJukebox =
+    screen === 'standby' || screen === 'lobby' || screen === 'party_room' || screen === 'result';
   const lobbyAudioActive = isPlaying || isBuffering;
   const visualPlaying = isAmbientJukebox
     ? isPlaying && !userPausedLobby && Boolean(lobbyTrack) && !isSwapping
@@ -2731,186 +3033,125 @@ export default function App() {
     );
   };
 
-  return (
-    <div className="studio-stage flex flex-col items-center justify-start lg:justify-center px-2.5 sm:px-4 py-2 sm:py-2 overflow-x-clip">
-      {/* Who's COVER? Obsidian Vinyl Prism Opening Motion-Logo Splash + CNC Skip Key */}
-      {showIntro && (
-        <WhosCoverIntro
-          fading={introFading}
-          skipLabel={t.introSkip}
-          onComplete={dismissIntro}
-          onSkip={() => {
-            const track = lobbyTrackRef.current;
-            if (track && screenRef.current === 'lobby') {
-              introAudioStartedRef.current = true;
-              setUserPausedLobby(false);
-              engineRef.current?.playSmartClip(
-                track.id,
-                'vocal',
-                track.type === 'cover',
-                null,
-                null,
-                track.duration
-              );
-            } else {
-              engineRef.current?.unlockFromGesture(track?.id, undefined, track?.duration);
-            }
-            dismissIntro();
-          }}
-        />
-      )}
+  const handleToggleQuizDisc = () => {
+    if (isRevealed) {
+      if (isPlaying) {
+        engineRef.current?.pause();
+      } else {
+        playCurrentClip(clipStage, true);
+      }
+    } else if (isPlaying) {
+      engineRef.current?.pause();
+    } else {
+      playCurrentClip(clipStage, false);
+    }
+  };
 
-      {/* In-Viewport 1×1 Clipped Invisible YouTube IFrame Player (inner 200×200 satisfies YT API, 1×1 clip prevents any visual leak while staying inside viewport for iOS Safari!) */}
-      <div
-        aria-hidden="true"
-        className="fixed bottom-0 right-0 w-[1px] h-[1px] opacity-[0.01] pointer-events-none overflow-hidden"
-      >
-        <div id="yt-hidden-player" className="w-[200px] h-[200px]" />
-      </div>
+  const handleCopyRoomInvite = () => {
+    navigator.clipboard?.writeText(
+      `${window.location.origin}${window.location.pathname}?room=${roomCode}`
+    );
+    setCopiedLink(true);
+    setTimeout(() => setCopiedLink(false), 1800);
+  };
 
-      {/* ==================== DETACHED TOP-LEFT & TOP-RIGHT CORNER HEADER (Centered on Mobile, Split on Desktop) ==================== */}
-      <header className="w-full max-w-[1180px] flex flex-col md:flex-row md:flex-wrap items-center justify-center md:justify-between gap-2 px-1 sm:px-2 mb-2 z-30">
-        {/* Mobile: Centered | Desktop (md+): Top-Left */}
-        <button
-          onClick={leaveToLobby}
-          className="flex items-center justify-center group cursor-pointer shrink-0 overflow-visible"
-          title="Who's COVER?｜hololive production song challenge"
-          aria-label="Who's COVER?"
+  const handleUnlockPartyMobileAudio = () => {
+    setUserPausedLobby(false);
+    setAudioPlayBlocked(false);
+    const didSyncUnlock = engineRef.current?.unlockFromGesture(lobbyTrack?.id);
+    if (didSyncUnlock) {
+      setAudioUnlocked(true);
+    }
+    if (lobbyTrack) {
+      engineRef.current?.playSmartClip(
+        lobbyTrack.id,
+        'vocal',
+        lobbyTrack.type === 'cover',
+        null,
+        null,
+        lobbyTrack.duration
+      );
+    }
+  };
+
+  /**
+   * Renders the full interior of the Jukebox Cabinet for either Version 'B' (Modern Digital Hi-Fi)
+   * or Version 'A' (100% authentic live fb286f5 Mechanical Analog Jukebox — only knob dropdowns upgraded!).
+   * Both versions enforce IDENTICAL pixel geometry (Tier 1 middle bar 38-40px + Tier 2 locked lg:h-[332px])
+   * so detaching Version B reveals Version A with ZERO height shift!
+   */
+  const renderCabinetBody = (version: 'A' | 'B', isDetachingOverlay: boolean) => {
+    const isVerA = version === 'A';
+    // Version A is the classic single-screen jukebox (no separate 01 Guide page): standby maps straight to lobby!
+    const effectiveScreen = isVerA && screen === 'standby' ? 'lobby' : screen;
+    const isDigitalPlaying = !isVerA && effectiveScreen === 'playing';
+
+    return (
+      <div className="flex flex-col gap-2.5 lg:block">
+        {/* ---------- TIER 1: UPPER PROMOTIONAL SONG MARQUEE (Identical Height in Version A & B!) ---------- */}
+        <section
+          data-tour={!isDetachingOverlay ? 'marquee' : undefined}
+          className={`relative ${
+            effectiveScreen === 'playing' ? 'order-1' : 'order-3'
+          } lg:order-none scroll-mt-2 grid grid-cols-1 lg:grid-cols-12 gap-2.5 sm:gap-3 items-stretch`}
         >
-          <img
-            src="/brand/whos-cover-header-logo.svg?v=2"
-            alt="Who's COVER?"
-            className="h-[46px] sm:h-[54px] w-auto object-contain transition-transform duration-150 group-hover:scale-[1.03]"
-          />
-        </button>
-
-        {/* Mobile: Centered | Desktop (md+): Top-Right CNC Brushed-Aluminum Auxiliary Control Panel */}
-        <div className="cnc-faceplate flex flex-wrap items-center justify-center md:justify-end gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-1.5 !rounded-[10px]">
-          <span aria-hidden="true" className="pointer-events-none absolute top-[4px] left-[4px] w-[4px] h-[4px] rounded-full bg-slate-700 border border-slate-900 shadow-[0_0.5px_0_rgba(255,255,255,0.65)]" />
-          <span aria-hidden="true" className="pointer-events-none absolute top-[4px] right-[4px] w-[4px] h-[4px] rounded-full bg-slate-700 border border-slate-900 shadow-[0_0.5px_0_rgba(255,255,255,0.65)]" />
-          <span aria-hidden="true" className="pointer-events-none absolute bottom-[4px] left-[4px] w-[4px] h-[4px] rounded-full bg-slate-700 border border-slate-900 shadow-[0_0.5px_0_rgba(255,255,255,0.65)]" />
-          <span aria-hidden="true" className="pointer-events-none absolute bottom-[4px] right-[4px] w-[4px] h-[4px] rounded-full bg-slate-700 border border-slate-900 shadow-[0_0.5px_0_rgba(255,255,255,0.65)]" />
-
-          {/* Recessed Dark-Glass LED Language Switcher Window (ZH | EN | JP | ID) */}
+          {/* Left 7 cols: Geared Cylindrical MV Cover Drum (FIXED BAY — NEVER detaches, duplicates, or zooms!) */}
           <div
-            className="inline-flex items-center px-2.5 py-1 rounded-[6px] bg-gradient-to-b from-[#0b1322] via-[#111e33] to-[#0b1424] border border-slate-700/90 shadow-[inset_0_2px_6px_rgba(0,0,0,0.92),0_1px_0_rgba(255,255,255,0.62)]"
-            role="group"
-            aria-label="Language"
+            data-fixed-bay={!isDetachingOverlay ? 'mv' : undefined}
+            data-fixed-radius={!isDetachingOverlay ? '12' : undefined}
+            className="lg:col-span-7 flex flex-col justify-center"
           >
-            <span
-              aria-hidden="true"
-              className="w-[5px] h-[5px] rounded-full bg-[#38e2ff] shadow-[0_0_6px_#38e2ff] mr-2 shrink-0"
-            />
-            {UI_LANGS.map((l, idx) => {
-              const active = uiLang === l.code;
-              return (
-                <React.Fragment key={l.code}>
-                  {idx > 0 && (
-                    <span className="mx-1 sm:mx-1.5 text-[10px] text-slate-500/80 select-none">|</span>
-                  )}
-                  <button
-                    onClick={() => setUiLang(l.code)}
-                    className={`text-[11px] sm:text-[12px] font-mono font-black tracking-wider transition cursor-pointer ${
-                      active
-                        ? 'text-[#4ce4ff] drop-shadow-[0_0_8px_rgba(56,220,255,0.9)]'
-                        : 'text-slate-300/80 hover:text-white'
-                    }`}
-                  >
-                    {l.label}
-                  </button>
-                </React.Fragment>
-              );
-            })}
+            {isDetachingOverlay ? (
+              <div
+                aria-hidden="true"
+                style={{ height: fixedBayHeights ? `${fixedBayHeights.mv}px` : undefined }}
+                className="w-full aspect-[16/9] max-h-[224px] opacity-0"
+              />
+            ) : !catalog && !catalogError ? (
+              <div className="w-full aspect-[16/9] max-h-[224px] rounded-[12px] bg-slate-950/80 border border-slate-600/50 flex flex-col items-center justify-center text-sky-200">
+                <Disc3 className="w-9 h-9 animate-spin mb-2" />
+                <span className="text-sm font-bold">Loading COVER Catalog…</span>
+              </div>
+            ) : catalogError ? (
+              <div className="w-full aspect-[16/9] max-h-[224px] rounded-[12px] bg-slate-950/80 border border-rose-500/40 flex flex-col items-center justify-center text-rose-300 p-4 text-center">
+                <AlertCircle className="w-8 h-8 mb-2" />
+                <span className="text-sm font-bold">{catalogError}</span>
+              </div>
+            ) : (
+              <MechanicalCoverDrum
+                song={activeHeroSong}
+                reelNeighbors={reelNeighbors}
+                mysteryMode={activeHeroIsMystery}
+                mysteryLabel={
+                  isBuffering
+                    ? t.bufferingAudio
+                    : isPlaying
+                      ? t.playingStage(`${CLIP_STAGES[clipStage].sec}s`)
+                      : t.readyStage(`${CLIP_STAGES[clipStage].sec}s`)
+                }
+                mysterySub={
+                  resolvedStartSec !== null && settings.playOffset !== 'intro'
+                    ? `${t.vocalPos(formatTimestamp(resolvedStartSec))} · ${t.ptsForCorrect(CLIP_STAGES[clipStage].points)}`
+                    : t.ptsForCorrect(CLIP_STAGES[clipStage].points)
+                }
+                onUnlockAudio={autoplayBlocked ? handleUnlockLobbyAudio : undefined}
+              />
+            )}
           </div>
 
-          {/* Vertical CNC Machined Parting Groove */}
-          <span
-            aria-hidden="true"
-            className="hidden sm:block w-[2px] h-[22px] rounded-full bg-gradient-to-r from-slate-900/70 via-slate-900/70 to-white/55 shrink-0"
-          />
-
-          {/* 2 Chamfered Recessed-Slot Brushed-Chrome Physical Utility Keys (Guide + About) */}
-          <div className="flex items-center gap-1.5">
-            <div className="hw-key-slot">
-              <button
-                onClick={() => {
-                  if (screen !== 'lobby') {
-                    leaveToLobby();
-                  }
-                  setTourStep(0);
-                  setShowTour(true);
-                }}
-                className="hw-key px-2.5 sm:px-3.5 py-1 rounded-[5px] text-[11px] sm:text-[12.5px] font-black whitespace-nowrap cursor-pointer"
-              >
-                {t.guide}
-              </button>
-            </div>
-            <div className="hw-key-slot">
-              <button
-                onClick={() => setShowAbout(true)}
-                className="hw-key px-2.5 sm:px-3.5 py-1 rounded-[5px] text-[11px] sm:text-[12.5px] font-black whitespace-nowrap cursor-pointer"
-              >
-                {t.about}
-              </button>
-            </div>
-          </div>
-        </div>
-      </header>
-
-      {/* ==================== RESPONSIVE AUDIO-REACTIVE NEON ARCH JUKEBOX CABINET ==================== */}
-      <main
-        className="w-full"
-        data-screen={screen}
-        data-question-index={currentIndex}
-        data-question-answer-id={currentQuestion?.answer.id || ''}
-        data-active-audio-id={activeAudioVideoId}
-      >
-        <AudioReactiveArch isPlaying={visualPlaying}>
-          {/* Mobile (< lg): Swap Vinyl Changer (order-1) above Song Marquee (order-3) so Cover + Countdown sit directly above A–D Options in one screen! Desktop (lg+): unchanged 2-tier layout. */}
-          <div className="flex flex-col gap-2.5 lg:block">
-          {/* ---------- TIER 1: HUGE UPPER PROMOTIONAL SONG MARQUEE (Slot-Machine Cover Drum + Chrome Title-Strip Reel + Keys + Spectrum) ---------- */}
-          <section
-            data-tour="marquee"
-            className="relative order-3 lg:order-none scroll-mt-2 grid grid-cols-1 lg:grid-cols-12 gap-2.5 sm:gap-3 items-stretch"
-          >
-            {/* Left 7 cols (Desktop) / Full width (Mobile): BIG Geared Slot-Machine Cylindrical MV Cover Drum */}
-            <div className="lg:col-span-7 flex flex-col justify-center">
-              {!catalog && !catalogError ? (
-                <div className="w-full aspect-[16/9] max-h-[224px] rounded-[12px] bg-slate-950/80 border border-slate-600/50 flex flex-col items-center justify-center text-sky-200">
-                  <Disc3 className="w-9 h-9 animate-spin mb-2" />
-                  <span className="text-sm font-bold">Loading COVER Catalog…</span>
-                </div>
-              ) : catalogError ? (
-                <div className="w-full aspect-[16/9] max-h-[224px] rounded-[12px] bg-slate-950/80 border border-rose-500/40 flex flex-col items-center justify-center text-rose-300 p-4 text-center">
-                  <AlertCircle className="w-8 h-8 mb-2" />
-                  <span className="text-sm font-bold">{catalogError}</span>
-                </div>
-              ) : (
-                <MechanicalCoverDrum
-                  song={activeHeroSong}
-                  reelNeighbors={reelNeighbors}
-                  mysteryMode={activeHeroIsMystery}
-                  mysteryLabel={
-                    isBuffering
-                      ? t.bufferingAudio
-                      : isPlaying
-                        ? t.playingStage(`${CLIP_STAGES[clipStage].sec}s`)
-                        : t.readyStage(`${CLIP_STAGES[clipStage].sec}s`)
-                  }
-                  mysterySub={
-                    resolvedStartSec !== null && settings.playOffset !== 'intro'
-                      ? `${t.vocalPos(formatTimestamp(resolvedStartSec))} · ${t.ptsForCorrect(CLIP_STAGES[clipStage].points)}`
-                      : t.ptsForCorrect(CLIP_STAGES[clipStage].points)
-                  }
-                  onUnlockAudio={autoplayBlocked ? handleUnlockLobbyAudio : undefined}
+          {/* Right 5 cols: Countdown / Title Strip (FIXED BAY) + Middle Bar (SWAPPABLE) + Beat Spectrum (FIXED BAY) */}
+          <div className="lg:col-span-5 flex flex-col justify-between gap-2 relative">
+            <div
+              data-fixed-bay={!isDetachingOverlay ? 'drum' : undefined}
+              data-fixed-radius={!isDetachingOverlay ? '10' : undefined}
+            >
+              {isDetachingOverlay ? (
+                <div
+                  aria-hidden="true"
+                  style={{ height: fixedBayHeights ? `${fixedBayHeights.drum}px` : '74px' }}
+                  className="w-full opacity-0"
                 />
-              )}
-            </div>
-
-            {/* Right 5 cols (Desktop) / Full width (Mobile): Flip Countdown Clock (Quiz Guessing) OR Seeburg Title-Strip Reel + Chrome Controls + Beat-Synced Spectrum Monitor */}
-            <div className="lg:col-span-5 flex flex-col justify-between gap-2 relative">
-              {/* 1. Full-Width Mechanical Split-Flap Countdown during active Quiz guessing (附圖1!) OR Bone-Parchment Title-Strip Roller */}
-              {activeHeroIsMystery && currentQuestion ? (
+              ) : activeHeroIsMystery && currentQuestion ? (
                 <FlipCountdownClock timeLeft={timeLeft} />
               ) : (
                 <MechanicalPaperTicket
@@ -2927,60 +3168,67 @@ export default function App() {
                   coverBadge={t.coverBadge}
                 />
               )}
+            </div>
 
-              {/* 2. Physical Machined Chrome Controls (Lobby: PLAY/PAUSE + NEXT | Gameplay Guessing: Replay / Extend / Skip) */}
-              {screen === 'playing' && currentQuestion && !isRevealed ? (
-                <div className="grid grid-cols-3 gap-1.5">
-                  <div className="hw-key-slot min-w-0">
+            {/* Middle Bar (Always filled — identical 38-40px height across BOTH Version A & Version B!) */}
+            {isVerA ? (
+              effectiveScreen === 'playing' && !isRevealed ? (
+                /* A-Version 3 Chrome Quiz Control Keys — 100% Fair Parity with B-Version & ZERO Mobile Truncation across all 4 langs! */
+                <div className="grid grid-cols-3 gap-1.5 h-[38px] sm:h-[40px] items-stretch">
+                  <div className="hw-key-slot min-w-0 h-full">
                     <button
-                      onClick={() =>
-                        isPlaying ? engineRef.current?.pause() : playCurrentClip(clipStage, false)
-                      }
-                      className={`w-full px-1.5 py-1.5 rounded-[5px] text-[10.5px] sm:text-[11px] font-black inline-flex items-center justify-center gap-1 min-w-0 cursor-pointer ${
-                        audioPlayBlocked && !isPlaying
-                          ? 'brand-glass-key brand-glass-cyan-active animate-pulse'
-                          : 'hw-key'
-                      }`}
+                      type="button"
+                      onClick={() => playCurrentClip(clipStage, false)}
+                      className="hw-key w-full h-full px-1 sm:px-1.5 rounded-[5px] text-[10px] sm:text-[11px] font-black inline-flex items-center justify-center gap-1 min-w-0 cursor-pointer"
                     >
-                      {isPlaying ? <Pause className="w-3.5 h-3.5 shrink-0" /> : <Play className="w-3.5 h-3.5 shrink-0" />}
-                      <span className="truncate">{isPlaying ? t.pauseTrack : t.replayClip}</span>
+                      <RotateCcw className="hidden sm:block w-3.5 h-3.5 shrink-0" />
+                      <span className="sm:hidden whitespace-nowrap">
+                        {uiLang === 'EN' ? 'Replay' : uiLang === 'JP' ? '再再生' : uiLang === 'ID' ? 'Ulangi' : '重播'}
+                      </span>
+                      <span className="hidden sm:inline truncate">{t.replayClip}</span>
                     </button>
                   </div>
-                  <div className="hw-key-slot min-w-0">
+                  <div className="hw-key-slot min-w-0 h-full">
                     <button
+                      type="button"
                       onClick={handleExtendClip}
                       disabled={clipStage >= CLIP_STAGES.length - 1}
-                      className="brand-glass-key brand-glass-indigo-active w-full px-1.5 py-1.5 rounded-[5px] text-[10.5px] sm:text-[11px] font-black inline-flex items-center justify-center gap-1 min-w-0 cursor-pointer disabled:opacity-45"
+                      className="brand-glass-key brand-glass-indigo-active w-full h-full px-1 sm:px-1.5 rounded-[5px] text-[10px] sm:text-[10.5px] font-black inline-flex items-center justify-center gap-1 min-w-0 cursor-pointer disabled:opacity-45"
                     >
-                      <FastForward className="w-3.5 h-3.5 shrink-0" />
-                      <span className="truncate">
+                      <FastForward className="hidden sm:block w-3.5 h-3.5 shrink-0" />
+                      <span className="whitespace-nowrap">
                         {clipStage < CLIP_STAGES.length - 1
-                          ? `+${CLIP_STAGES[clipStage + 1].sec}s`
+                          ? `${CLIP_STAGES[clipStage + 1].sec}${t.secondsUnit} (+${CLIP_STAGES[clipStage + 1].points})`
                           : t.maxClipReached}
                       </span>
                     </button>
                   </div>
-                  <div className="hw-key-slot min-w-0">
+                  <div className="hw-key-slot min-w-0 h-full">
                     <button
-                      onClick={() => handleAnswer(null)}
-                      className="hw-key w-full px-1.5 py-1.5 rounded-[5px] text-[10.5px] sm:text-[11px] font-black inline-flex items-center justify-center gap-1 min-w-0 cursor-pointer"
+                      type="button"
+                      onClick={() => handleAnswer(null, 'skip')}
+                      className="hw-key w-full h-full px-1 sm:px-1.5 rounded-[5px] text-[10px] sm:text-[10.5px] font-black inline-flex items-center justify-center gap-1 min-w-0 cursor-pointer"
                     >
-                      <SkipForward className="w-3.5 h-3.5 shrink-0" />
-                      <span className="truncate">
-                        {uiLang === 'EN' ? 'Skip' : uiLang === 'JP' ? '正解' : uiLang === 'ID' ? 'Lewati' : '揭曉'}
+                      <SkipForward className="hidden sm:block w-3.5 h-3.5 shrink-0" />
+                      <span className="sm:hidden whitespace-nowrap">
+                        {uiLang === 'EN' ? 'Skip -5' : uiLang === 'JP' ? 'スキップ -5' : uiLang === 'ID' ? 'Lewati -5' : '跳過 -5'}
+                      </span>
+                      <span className="hidden sm:inline truncate">
+                        {t.djSkipRevealLabel} (-5)
                       </span>
                     </button>
                   </div>
                 </div>
               ) : (
-                <div className="grid grid-cols-2 gap-2">
-                  <div className="hw-key-slot">
+                /* Authentic A-Version (fb286f5) PLAY / NEXT Chrome Keys */
+                <div className="grid grid-cols-2 gap-2 h-[38px] sm:h-[40px] items-stretch">
+                  <div className="hw-key-slot h-full">
                     <button
                       type="button"
                       data-audio-self-handled="1"
                       onClick={handlePauseOrPlayButton}
                       disabled={!activeHeroSong}
-                      className={`w-full py-1.5 sm:py-2 rounded-[5px] text-[12px] sm:text-[13px] font-black tracking-wider flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-45 ${
+                      className={`w-full h-full rounded-[5px] text-[12px] sm:text-[13px] font-black tracking-wider flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-45 ${
                         autoplayBlocked
                           ? 'brand-glass-key brand-glass-cyan-active'
                           : 'hw-key'
@@ -2994,60 +3242,136 @@ export default function App() {
                       {(isAmbientJukebox ? lobbyAudioActive && !isSwapping : isPlaying) ? 'PAUSE' : 'PLAY'}
                     </button>
                   </div>
-                  <div className="hw-key-slot">
+                  <div className="hw-key-slot h-full">
                     <button
                       type="button"
                       data-audio-self-handled="1"
                       onClick={() =>
-                        screen === 'playing'
+                        effectiveScreen === 'playing'
                           ? handleNextQuestion()
                           : catalog && spinRandomLobbyTrack(catalog, true)
                       }
                       disabled={
-                        (screen !== 'playing' && (!catalog || isSwapping)) ||
-                        (screen === 'playing' && playMode === 'party' && !isHost)
+                        (effectiveScreen !== 'playing' && (!catalog || isSwapping)) ||
+                        (effectiveScreen === 'playing' && playMode === 'party' && !isHost)
                       }
-                      className="hw-key w-full py-1.5 sm:py-2 rounded-[5px] text-[12px] sm:text-[13px] font-black tracking-wider flex items-center justify-center gap-1 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+                      className="hw-key w-full h-full rounded-[5px] text-[12px] sm:text-[13px] font-black tracking-wider flex items-center justify-center gap-1 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
                     >
                       <SkipForward className="w-3.5 h-3.5" />
                       NEXT
                     </button>
                   </div>
                 </div>
-              )}
-
-              {/* 3. Beat-Synced 60fps HiDPI Canvas LED Spectrum Monitor (附圖2: synced with side arch pulse!) */}
-              <BeatSpectrumMonitor
-                song={activeHeroSong}
-                isPlaying={visualPlaying}
-                youtubeLabel={t.youtubeMv}
+              )
+            ) : effectiveScreen === 'playing' ? (
+              /* B-Version Playing: Spectrum-Matched OLED Stage Telemetry Bar (Fills top-right blank space cleanly!) */
+              <DigitalQuizTelemetryBar
+                t={t}
+                isPlaying={isPlaying}
+                isBuffering={isBuffering}
+                isRevealed={isRevealed}
+                clipStages={CLIP_STAGES}
+                clipStage={clipStage}
+                combo={combo}
+                cueLabel={
+                  resolvedStartSec !== null && settings.playOffset !== 'intro'
+                    ? formatTimestamp(resolvedStartSec)
+                    : null
+                }
               />
-
-              {audioPlayBlocked && screen === 'playing' && !isRevealed ? (
-                <button
-                  type="button"
-                  onClick={() => playCurrentClip(clipStage, false)}
-                  className="w-full text-[11px] font-black text-[#06182c] bg-gradient-to-r from-[#5ce1ff] to-[#8ea4ff] border border-white/60 px-2.5 py-1.5 rounded-md text-center inline-flex items-center justify-center gap-1.5 shadow-[0_0_12px_rgba(56,226,255,0.45)] cursor-pointer animate-pulse"
-                >
-                  <Volume2 className="w-3.5 h-3.5 shrink-0" />
-                  <span>{t.autoplayBlockedTapHint}</span>
-                </button>
-              ) : audioNotice && screen === 'playing' ? (
-                <div className="text-[10px] text-sky-200 bg-slate-950/90 border border-sky-400/30 px-2.5 py-1 rounded-md text-center">
-                  {audioNotice}
+            ) : (
+              /* B-Version Standby / Setup / Party / Result: Explicit Labeled Preview Keys */
+              <div className="grid grid-cols-2 gap-2 h-[38px] sm:h-[40px] items-stretch">
+                <div className="hw-key-slot min-w-0 h-full">
+                  <button
+                    type="button"
+                    data-audio-self-handled="1"
+                    onClick={handlePauseOrPlayButton}
+                    disabled={!activeHeroSong}
+                    className={`w-full h-full px-2 rounded-[5px] text-[11.5px] sm:text-[12.5px] font-black tracking-wide flex items-center justify-center gap-1.5 min-w-0 cursor-pointer disabled:opacity-45 ${
+                      autoplayBlocked
+                        ? 'brand-glass-key brand-glass-cyan-active'
+                        : 'hw-key'
+                    }`}
+                  >
+                    {lobbyAudioActive && !isSwapping ? (
+                      <Pause className="w-3.5 h-3.5 shrink-0" />
+                    ) : (
+                      <Play className="w-3.5 h-3.5 shrink-0" />
+                    )}
+                    <span className="truncate">
+                      {lobbyAudioActive && !isSwapping ? t.previewPauseBtn : t.previewPlayBtn}
+                    </span>
+                  </button>
                 </div>
-              ) : null}
+                <div className="hw-key-slot min-w-0 h-full">
+                  <button
+                    type="button"
+                    data-audio-self-handled="1"
+                    onClick={() => catalog && spinRandomLobbyTrack(catalog, true)}
+                    disabled={!catalog || isSwapping}
+                    title={isSwapping ? t.previewSwappingBtn : t.previewNextBtn}
+                    className="hw-key w-full h-full px-2 rounded-[5px] text-[11.5px] sm:text-[12.5px] font-black tracking-wide flex items-center justify-center gap-1 min-w-0 cursor-pointer disabled:opacity-55 disabled:cursor-not-allowed"
+                  >
+                    <SkipForward className="w-3.5 h-3.5 shrink-0" />
+                    <span className="truncate">
+                      {isSwapping ? t.previewSwappingBtn : t.previewNextBtn}
+                    </span>
+                  </button>
+                </div>
+              </div>
+            )}
+
+            <div
+              data-fixed-bay={!isDetachingOverlay ? 'spectrum' : undefined}
+              data-fixed-radius={!isDetachingOverlay ? '10' : undefined}
+            >
+              {isDetachingOverlay ? (
+                <div
+                  aria-hidden="true"
+                  style={{ height: fixedBayHeights ? `${fixedBayHeights.spectrum}px` : '78px' }}
+                  className="w-full opacity-0"
+                />
+              ) : (
+                <BeatSpectrumMonitor
+                  song={activeHeroSong}
+                  isPlaying={visualPlaying}
+                  youtubeLabel={t.youtubeMv}
+                />
+              )}
             </div>
-          </section>
 
-          {/* Horizontal Brushed-Chrome Structural Divider Rail */}
-          <div className="order-2 lg:order-none chrome-structural-rail h-[5px] sm:h-[6px] w-full rounded-full lg:my-2" />
+            {audioPlayBlocked && effectiveScreen === 'playing' && !isRevealed ? (
+              <button
+                type="button"
+                onClick={() => playCurrentClip(clipStage, false)}
+                className="w-full text-[11px] font-black text-[#06182c] bg-gradient-to-r from-[#5ce1ff] to-[#8ea4ff] border border-white/60 px-2.5 py-1.5 rounded-md text-center inline-flex items-center justify-center gap-1.5 shadow-[0_0_12px_rgba(56,226,255,0.45)] cursor-pointer animate-pulse"
+              >
+                <Volume2 className="w-3.5 h-3.5 shrink-0" />
+                <span>{t.autoplayBlockedTapHint}</span>
+              </button>
+            ) : audioNotice && effectiveScreen === 'playing' ? (
+              <div className="text-[10px] text-sky-200 bg-slate-950/90 border border-sky-400/30 px-2.5 py-1 rounded-md text-center">
+                {audioNotice}
+              </div>
+            ) : null}
+          </div>
+        </section>
 
-          {/* ---------- TIER 2: LOWER DUAL-BAY CHASSIS (Locked Exact Desktop Height across Lobby / Party / Quiz / Result!) ---------- */}
-          <section className="contents lg:grid lg:grid-cols-12 lg:gap-3 lg:items-stretch lg:h-[308px]">
-            {/* LOWER-LEFT (6 cols): 100% Full-Bleed Vertical Play Mechanism Theatre (or Analog CNC Party QR / CNC Result Plaque) */}
-            <div data-tour="changer" className="order-1 lg:order-none lg:col-span-6 flex flex-col min-h-0 lg:h-full">
-              {screen === 'party_room' ? (
+        {/* Horizontal Brushed-Chrome Structural Divider Rail */}
+        <div className="order-2 lg:order-none chrome-structural-rail h-[5px] sm:h-[6px] w-full rounded-full lg:my-2" />
+
+        {/* ---------- TIER 2: LOWER DUAL-BAY CHASSIS (LOCKED EQUAL HEIGHT lg:h-[332px] ACROSS VERSION A & VERSION B!) ---------- */}
+        <section className="contents lg:grid lg:grid-cols-12 lg:gap-3 lg:items-stretch lg:h-[332px]">
+          {/* LOWER-LEFT BAY */}
+          <div
+            data-tour={!isDetachingOverlay ? 'changer' : undefined}
+            className={`${
+              isDigitalPlaying ? 'order-3 lg:col-span-5' : effectiveScreen === 'playing' ? 'order-3 lg:col-span-6' : 'order-1 lg:col-span-6'
+            } lg:order-none flex flex-col min-h-0 lg:h-full`}
+          >
+            {effectiveScreen === 'party_room' ? (
+              isVerA ? (
                 <div className="cnc-faceplate w-full h-full flex flex-col justify-between overflow-hidden">
                   <span aria-hidden="true" className="pointer-events-none absolute top-1.5 left-1.5 w-[5px] h-[5px] rounded-full bg-slate-700 border border-slate-900 shadow-[0_0.5px_0_rgba(255,255,255,0.65)]" />
                   <span aria-hidden="true" className="pointer-events-none absolute top-1.5 right-1.5 w-[5px] h-[5px] rounded-full bg-slate-700 border border-slate-900 shadow-[0_0.5px_0_rgba(255,255,255,0.65)]" />
@@ -3064,7 +3388,6 @@ export default function App() {
                     </span>
                   </div>
                   <div className="cnc-groove shrink-0" />
-
                   <div className="flex-1 px-3 py-2 flex flex-col items-center justify-center gap-2 min-h-0">
                     <div className="mech-stat-flap px-5 py-1 rounded-[7px]">
                       <span className="relative z-10 text-2xl font-black font-mono tracking-[0.22em] text-[#5ce1ff]">
@@ -3084,13 +3407,7 @@ export default function App() {
                     )}
                     <div className="hw-key-slot max-w-full">
                       <button
-                        onClick={() => {
-                          navigator.clipboard?.writeText(
-                            `${window.location.origin}${window.location.pathname}?room=${roomCode}`
-                          );
-                          setCopiedLink(true);
-                          setTimeout(() => setCopiedLink(false), 1800);
-                        }}
+                        onClick={handleCopyRoomInvite}
                         className="hw-key px-3.5 py-1 rounded-[5px] text-xs font-black inline-flex items-center justify-center gap-1.5 max-w-full cursor-pointer"
                       >
                         {copiedLink ? (
@@ -3103,19 +3420,27 @@ export default function App() {
                     </div>
                   </div>
                 </div>
-              ) : screen === 'result' ? (
-                /* 附圖8: Analog CNC Brushed-Aluminum Result Rank Plaque matching Lobby hardware! */
+              ) : (
+                <DigitalPartyRoomLeft
+                  t={t}
+                  roomCode={roomCode}
+                  qrDataUrl={qrDataUrl}
+                  copiedLink={copiedLink}
+                  isSupabaseReady={isSupabaseConfigured()}
+                  onCopyInvite={handleCopyRoomInvite}
+                />
+              )
+            ) : effectiveScreen === 'result' ? (
+              isVerA ? (
                 <div className="cnc-faceplate w-full h-full flex flex-col justify-between overflow-hidden">
                   <span aria-hidden="true" className="pointer-events-none absolute top-1.5 left-1.5 w-[5px] h-[5px] rounded-full bg-slate-700 border border-slate-900 shadow-[0_0.5px_0_rgba(255,255,255,0.65)]" />
                   <span aria-hidden="true" className="pointer-events-none absolute top-1.5 right-1.5 w-[5px] h-[5px] rounded-full bg-slate-700 border border-slate-900 shadow-[0_0.5px_0_rgba(255,255,255,0.65)]" />
                   <span aria-hidden="true" className="pointer-events-none absolute bottom-1.5 left-1.5 w-[5px] h-[5px] rounded-full bg-slate-700 border border-slate-900 shadow-[0_0.5px_0_rgba(255,255,255,0.65)]" />
                   <span aria-hidden="true" className="pointer-events-none absolute bottom-1.5 right-1.5 w-[5px] h-[5px] rounded-full bg-slate-700 border border-slate-900 shadow-[0_0.5px_0_rgba(255,255,255,0.65)]" />
 
-                  {/* ZONE 1: Recessed Dark-Glass 45 RPM Vinyl Rank Showcase + Leaderboard Register & View Controls */}
                   <div className="px-3 pt-2.5 pb-2">
                     <div className="rounded-[8px] bg-gradient-to-b from-[#0b1526] via-[#0f1d33] to-[#08101e] border border-slate-600/80 shadow-[inset_0_4px_12px_rgba(0,0,0,0.9),0_1px_0_rgba(255,255,255,0.6)] px-3 py-2.5 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2.5">
                       <div className="flex items-center gap-3 min-w-0 flex-1">
-                        {/* Multi-Groove Machined 45 RPM Vinyl Rank Disc (Clean C / S / A / #1 Disc Only!) */}
                         <div
                           className={`relative w-[54px] h-[54px] sm:w-[58px] sm:h-[58px] rounded-full bg-[#080e18] border-2 shadow-[0_4px_12px_rgba(0,0,0,0.9),inset_0_0_0_2px_#1e293b] flex items-center justify-center shrink-0 vinyl-spinning ${
                             isPartyResult && myPartyStanding?.rank === 1
@@ -3150,7 +3475,6 @@ export default function App() {
                             </span>
                           </div>
                         </div>
-
                         <div className="min-w-0 flex-1 text-left">
                           {isPartyResult && myPartyStanding?.rank === 1 && (
                             <span className="inline-flex items-center gap-1 px-1.5 py-[1px] mb-0.5 rounded-[4px] bg-[#2a2110] border border-[#d6be86]/70 text-[#f3dfa8] text-[9.5px] font-black">
@@ -3168,8 +3492,6 @@ export default function App() {
                           </div>
                         </div>
                       </div>
-
-                      {/* Right Side: Register Score & View Leaderboard Hardware Keys */}
                       <div className="w-full sm:w-auto grid grid-cols-2 sm:flex items-center gap-1.5 shrink-0">
                         <div className="hw-key-slot">
                           <button
@@ -3207,10 +3529,7 @@ export default function App() {
                       </div>
                     </div>
                   </div>
-
                   <div className="cnc-groove" />
-
-                  {/* ZONE 2: 3 Mechanical Split-Flap Digit Stat Meters */}
                   <div className="px-3 py-2 grid grid-cols-3 gap-2">
                     {[
                       { label: t.totalScore, val: score.toLocaleString(), tone: 'text-white' },
@@ -3222,27 +3541,16 @@ export default function App() {
                           {st.label}
                         </span>
                         <div className="mech-stat-flap rounded-[7px] py-2.5 px-1.5 text-center">
-                          <span
-                            aria-hidden="true"
-                            className="pointer-events-none absolute left-[2px] top-1/2 -translate-y-1/2 w-[3px] h-[7px] rounded-[1px] bg-slate-300/80 z-20"
-                          />
-                          <span
-                            aria-hidden="true"
-                            className="pointer-events-none absolute right-[2px] top-1/2 -translate-y-1/2 w-[3px] h-[7px] rounded-[1px] bg-slate-300/80 z-20"
-                          />
-                          <span
-                            className={`relative z-10 font-mono text-lg sm:text-xl font-black tabular-nums leading-none ${st.tone}`}
-                          >
+                          <span aria-hidden="true" className="pointer-events-none absolute left-[2px] top-1/2 -translate-y-1/2 w-[3px] h-[7px] rounded-[1px] bg-slate-300/80 z-20" />
+                          <span aria-hidden="true" className="pointer-events-none absolute right-[2px] top-1/2 -translate-y-1/2 w-[3px] h-[7px] rounded-[1px] bg-slate-300/80 z-20" />
+                          <span className={`relative z-10 font-mono text-lg sm:text-xl font-black tabular-nums leading-none ${st.tone}`}>
                             {st.val}
                           </span>
                         </div>
                       </div>
                     ))}
                   </div>
-
                   <div className="cnc-groove" />
-
-                  {/* ZONE 3: Recessed Radiant SNS Share Push-Bar + 2 Chamfered Chrome Hardware Keys */}
                   <div className="px-3 py-2 space-y-2">
                     <div className="start-bezel-well w-full h-[42px]">
                       <button
@@ -3281,30 +3589,106 @@ export default function App() {
                   </div>
                 </div>
               ) : (
-                <AnatomyVinylChanger
-                  trackKey={activeVinylKey}
-                  isPlaying={changerPlaying}
-                  isStarsTheme={settings.branch === 'HOLOSTARS'}
-                  onUnlockAudio={autoplayBlocked ? handleUnlockLobbyAudio : undefined}
-                  onSwapSettled={flushSwapPlayback}
+                <DigitalResultLeft
+                  t={t}
+                  isPartyResult={isPartyResult}
+                  myPartyStanding={myPartyStanding}
+                  playerName={cleanPlayerName(playerName) || 'Player'}
+                  rankBadgeShort={getRankTitle(accuracy, t.rankTitles).badge.replace(/\s*RANK/i, '')}
+                  rankTitle={getRankTitle(accuracy, t.rankTitles).title}
+                  activeFilterTag={activeFilterTag}
+                  score={score}
+                  accuracy={accuracy}
+                  maxCombo={maxCombo}
+                  submittedRank={submittedLbRun?.runId === currentRunId ? submittedLbRun.rank : null}
+                  playMode={playMode}
+                  isHost={isHost}
+                  onOpenLeaderboard={openLeaderboardModal}
+                  onOpenShare={handleOpenShareModal}
+                  onPlayAgain={playMode === 'party' ? startPartyGame : startSoloGame}
+                  onBackLobby={leaveToLobby}
                 />
-              )}
-            </div>
+              )
+            ) : isDigitalPlaying && currentQuestion ? (
+              <DigitalQuizCueDeck
+                t={t}
+                trackKey={activeVinylKey}
+                changerPlaying={changerPlaying}
+                isStarsTheme={settings.branch === 'HOLOSTARS'}
+                clipStages={CLIP_STAGES}
+                clipStage={clipStage}
+                isRevealed={isRevealed}
+                onToggleDisc={handleToggleQuizDisc}
+                onSwapSettled={flushSwapPlayback}
+                onSelectClipStage={handleSelectClipStage}
+                onReplay={() =>
+                  isRevealed
+                    ? isPlaying
+                      ? engineRef.current?.pause()
+                      : playCurrentClip(clipStage, true)
+                    : playCurrentClip(clipStage, false)
+                }
+                onSkip={() => handleAnswer(null, 'skip')}
+                suppressVinyl={isDetachingOverlay}
+              />
+            ) : (
+              /* Full-Bleed Stationary Vinyl Chamber (Standby, Lobby, AND A-Version Playing!) */
+              <div
+                data-fixed-bay={!isDetachingOverlay ? 'vinyl' : undefined}
+                data-fixed-radius={!isDetachingOverlay ? '10' : undefined}
+                className="w-full h-full flex flex-col min-h-0"
+              >
+                {isDetachingOverlay ? (
+                  <div className="w-full h-full" aria-hidden="true" />
+                ) : (
+                  <AnatomyVinylChanger
+                    trackKey={activeVinylKey}
+                    isPlaying={changerPlaying}
+                    isStarsTheme={settings.branch === 'HOLOSTARS'}
+                    onUnlockAudio={autoplayBlocked ? handleUnlockLobbyAudio : undefined}
+                    onTogglePlay={
+                      effectiveScreen === 'playing' ? handleToggleQuizDisc : handlePauseOrPlayButton
+                    }
+                    onSwapSettled={flushSwapPlayback}
+                  />
+                )}
+              </div>
+            )}
+          </div>
 
-            {/* LOWER-RIGHT (6 cols): Unified Mid-Tone CNC Brushed-Aluminum Control Console */}
-            <div className="order-4 lg:order-none lg:col-span-6 flex flex-col min-h-0 lg:h-full">
-              {/* LOBBY: 4 CNC-Grooved Hardware Zones */}
-              {screen === 'lobby' && (
+          {/* LOWER-RIGHT BAY */}
+          <div
+            className={`${
+              isDigitalPlaying ? 'order-4 lg:col-span-7' : 'order-4 lg:col-span-6'
+            } lg:order-none flex flex-col min-h-0 lg:h-full`}
+          >
+            {/* B-VERSION STATE 01: MERGED GAMEPLAY GUIDE */}
+            {effectiveScreen === 'standby' && !isVerA && (
+              <DigitalGuideDeck
+                t={t}
+                visualPlaying={visualPlaying}
+                volume={volume}
+                isMuted={isMuted}
+                onChangeVolume={(v) => {
+                  setIsMuted(false);
+                  setVolume(v);
+                }}
+                onToggleMute={() => setIsMuted((m) => !m)}
+                onEnterSetup={() => setScreen('lobby')}
+              />
+            )}
+
+            {/* STATE 02: SETUP CONSOLE (B-Version Digital OR Authentic A-Version fb286f5 Mechanical Analog!) */}
+            {effectiveScreen === 'lobby' &&
+              (isVerA ? (
                 <div className="cnc-faceplate w-full h-full flex flex-col justify-between overflow-hidden">
-                  {/* 4 Machined Corner Micro-Screws */}
                   <span aria-hidden="true" className="pointer-events-none absolute top-1.5 left-1.5 w-[5px] h-[5px] rounded-full bg-slate-700 border border-slate-900 shadow-[0_0.5px_0_rgba(255,255,255,0.65)]" />
                   <span aria-hidden="true" className="pointer-events-none absolute top-1.5 right-1.5 w-[5px] h-[5px] rounded-full bg-slate-700 border border-slate-900 shadow-[0_0.5px_0_rgba(255,255,255,0.65)]" />
                   <span aria-hidden="true" className="pointer-events-none absolute bottom-1.5 left-1.5 w-[5px] h-[5px] rounded-full bg-slate-700 border border-slate-900 shadow-[0_0.5px_0_rgba(255,255,255,0.65)]" />
                   <span aria-hidden="true" className="pointer-events-none absolute bottom-1.5 right-1.5 w-[5px] h-[5px] rounded-full bg-slate-700 border border-slate-900 shadow-[0_0.5px_0_rgba(255,255,255,0.65)]" />
 
-                  {/* ZONE 1: Hex-Nut Solo/Party Toggle Bats + 3 Backlit Translucent Acrylic Brand Keys */}
                   <div
-                    data-tour="mode-brand"
+                    data-tour={!isDetachingOverlay ? 'mode-brand' : undefined}
                     className="px-2 sm:px-3 py-1.5 sm:py-2 flex items-center justify-between gap-1.5 sm:gap-2"
                   >
                     <VerticalTogglePair
@@ -3313,34 +3697,12 @@ export default function App() {
                       isParty={playMode === 'party'}
                       onSelect={(p) => setPlayMode(p ? 'party' : 'solo')}
                     />
-                    {/* 附圖1: 3 Backlit Translucent Acrylic Brand Keys with Official Brand Icons */}
                     <div className="glass-key-tray flex-1 rounded-[7px] p-[3px] sm:p-[3.5px] grid grid-cols-3 gap-[3px] sm:gap-[4px] h-[54px] sm:h-[52px]">
                       {(
                         [
-                          {
-                            key: 'ALL' as BranchKey,
-                            line1: 'hololive',
-                            line2: 'production',
-                            tone: 'cyan',
-                            icon: '/brand/icon-holopro.svg',
-                            alt: 'hololive production',
-                          },
-                          {
-                            key: 'hololive' as BranchKey,
-                            line1: 'hololive',
-                            line2: '',
-                            tone: 'cyan',
-                            icon: '/brand/icon-hololive.svg',
-                            alt: 'hololive',
-                          },
-                          {
-                            key: 'HOLOSTARS' as BranchKey,
-                            line1: 'HOLOSTARS',
-                            line2: '',
-                            tone: 'indigo',
-                            icon: '/brand/icon-holostars.svg',
-                            alt: 'HOLOSTARS',
-                          },
+                          { key: 'ALL' as BranchKey, line1: 'hololive', line2: 'production', tone: 'cyan', icon: '/brand/icon-holopro.svg', alt: 'hololive production' },
+                          { key: 'hololive' as BranchKey, line1: 'hololive', line2: '', tone: 'cyan', icon: '/brand/icon-hololive.svg', alt: 'hololive' },
+                          { key: 'HOLOSTARS' as BranchKey, line1: 'HOLOSTARS', line2: '', tone: 'indigo', icon: '/brand/icon-holostars.svg', alt: 'HOLOSTARS' },
                         ] as const
                       ).map((b) => {
                         const active = settings.branch === b.key;
@@ -3366,12 +3728,7 @@ export default function App() {
                             className={`brand-glass-key ${cls} px-0.5 sm:px-1.5 flex flex-col sm:flex-row items-center justify-center gap-[2px] sm:gap-1.5 leading-none cursor-pointer`}
                           >
                             <span className="relative z-10 w-[16px] h-[16px] sm:w-[22px] sm:h-[22px] rounded-[4px] bg-white/94 p-[2px] shadow-[0_1px_2.5px_rgba(6,20,42,0.42)] flex items-center justify-center shrink-0">
-                              <img
-                                src={b.icon}
-                                alt={b.alt}
-                                className="w-full h-full object-contain"
-                                draggable={false}
-                              />
+                              <img src={b.icon} alt={b.alt} className="w-full h-full object-contain" draggable={false} />
                             </span>
                             <span className="relative z-10 flex flex-col items-center sm:items-start text-center sm:text-left min-w-0">
                               <span className="text-[8.5px] sm:text-[11px] font-black tracking-tighter sm:tracking-tight leading-none whitespace-nowrap">
@@ -3391,9 +3748,8 @@ export default function App() {
 
                   <div className="cnc-groove" />
 
-                  {/* ZONE 2: Horizontal Grooved Slider + Integrated Localized Collab Round LED Button + Dual-Chamber Oshi Selector */}
                   <div
-                    data-tour="filters"
+                    data-tour={!isDetachingOverlay ? 'filters' : undefined}
                     className="px-2.5 sm:px-3.5 py-1.5 grid grid-cols-12 gap-1.5 sm:gap-2 items-center"
                   >
                     <div className="col-span-4 sm:col-span-5">
@@ -3431,10 +3787,7 @@ export default function App() {
                           {selectedTalentObj ? (
                             <span className="text-[12px] leading-none">{selectedTalentObj.emoji}</span>
                           ) : (
-                            <svg
-                              viewBox="0 0 20 20"
-                              className="w-3.5 h-3.5 text-[#1b2636] fill-current drop-shadow-[0_1px_0_rgba(255,255,255,0.28)]"
-                            >
+                            <svg viewBox="0 0 20 20" className="w-3.5 h-3.5 text-[#1b2636] fill-current drop-shadow-[0_1px_0_rgba(255,255,255,0.28)]">
                               <circle cx="10" cy="6.5" r="3.3" />
                               <path d="M3.8 16.8c0-3.3 2.8-5.4 6.2-5.4s6.2 2.1 6.2 5.4H3.8z" />
                             </svg>
@@ -3452,9 +3805,9 @@ export default function App() {
 
                   <div className="cnc-groove" />
 
-                  {/* ZONE 3: 5 Identical World-Lit Dark-Gunmetal 3D Knurled Chrome Rotary Knobs */}
+                  {/* 5 Authentic World-Lit Knurled Rotary Knobs (Upgraded to CNC Dark-Metal Click-Dial Dropdown!) */}
                   <div
-                    data-tour="knobs"
+                    data-tour={!isDetachingOverlay ? 'knobs' : undefined}
                     className="px-2 sm:px-3 py-1.5 grid grid-cols-5 gap-1 items-center"
                   >
                     <PrecisionRotaryKnob
@@ -3505,9 +3858,9 @@ export default function App() {
 
                   <div className="cnc-groove" />
 
-                  {/* ZONE 4: Fixed-Height Action Bay (Exact equal height for Solo & Party -> ZERO layout shift / flash!) */}
+                  {/* Authentic A-Version (fb286f5) START Glass Push-Bar / Party Controls */}
                   <div
-                    data-tour="start"
+                    data-tour={!isDetachingOverlay ? 'start' : undefined}
                     className="px-3 py-2 flex items-center justify-center"
                   >
                     <div className="w-full h-[78px] sm:h-[52px] flex items-center">
@@ -3531,7 +3884,6 @@ export default function App() {
                         </div>
                       ) : (
                         <div className="flex flex-col sm:flex-row items-stretch gap-1.5 w-full h-full min-w-0 overflow-hidden">
-                          {/* Row 1 (Mobile) / Left Group (Desktop): Nickname + CNC 2–20 Capacity Stepper + Create Room */}
                           <div className="flex items-center gap-1.5 flex-[1.55] min-w-0 h-[36px] sm:h-full">
                             <input
                               type="text"
@@ -3541,7 +3893,6 @@ export default function App() {
                               maxLength={16}
                               className="w-0 flex-1 min-w-0 h-full px-2 rounded-[7px] bg-gradient-to-b from-[#0b1322] to-[#132036] text-white border border-slate-600/90 shadow-[inset_0_2px_5px_rgba(0,0,0,0.85),0_1px_0_rgba(255,255,255,0.5)] text-[11px] font-bold focus:outline-none focus:border-sky-400"
                             />
-                            {/* CNC Digital Party Capacity Stepper (2–20 players, synced with Guess The Song!) */}
                             <div
                               className="shrink-0 h-full px-1 rounded-[7px] bg-gradient-to-b from-[#0b1322] to-[#132036] border border-slate-600/90 shadow-[inset_0_2px_5px_rgba(0,0,0,0.85),0_1px_0_rgba(255,255,255,0.5)] flex items-center gap-1"
                               title={`${t.maxPlayersLabel} (2–20)`}
@@ -3579,7 +3930,6 @@ export default function App() {
                               </button>
                             </div>
                           </div>
-                          {/* Row 2 (Mobile) / Right Group (Desktop): 6-Char Room Code + Join Room */}
                           <div className="flex items-center gap-1.5 flex-1 min-w-0 h-[36px] sm:h-full">
                             <input
                               type="text"
@@ -3605,41 +3955,69 @@ export default function App() {
                     </div>
                   </div>
                 </div>
-              )}
+              ) : (
+                <DigitalSetupDeck
+                  t={t}
+                  uiLang={uiLang}
+                  playMode={playMode}
+                  setPlayMode={setPlayMode}
+                  settings={settings}
+                  setSettings={setSettings}
+                  selectedTalentObj={selectedTalentObj}
+                  onOpenTalentPicker={() => {
+                    setTalentPickerTarget('lobby');
+                    setTalentQuery('');
+                    setShowTalentPicker(true);
+                  }}
+                  genOptions={genKnobOptions}
+                  countOptions={countKnobOptions}
+                  timeOptions={timeKnobOptions}
+                  yearOptions={yearKnobOptions}
+                  offsetOptions={offsetKnobOptions}
+                  filteredCount={filteredSongs.length}
+                  onStartSolo={startSoloGame}
+                  playerName={playerName}
+                  setPlayerName={setPlayerName}
+                  updatePartyMaxPlayers={updatePartyMaxPlayers}
+                  onCreateRoom={handleCreateRoomClick}
+                  joinCodeInput={joinCodeInput}
+                  setJoinCodeInput={setJoinCodeInput}
+                  onJoinRoom={handleJoinRoomClick}
+                />
+              ))}
 
-              {/* 附圖6: ANALOG CNC BRUSHED-ALUMINUM QUIZ CONSOLE (Japanese Titles + Seeburg Selector Keys + Fader!) */}
-              {screen === 'playing' && currentQuestion && (
+            {/* STATE 03: QUIZ OPTIONS CONSOLE (B-Version Digital OR Authentic A-Version fb286f5 Seeburg Drums!) */}
+            {effectiveScreen === 'playing' &&
+              currentQuestion &&
+              (isVerA ? (
                 <div className="cnc-faceplate w-full h-full flex flex-col justify-between overflow-hidden">
                   <span aria-hidden="true" className="pointer-events-none absolute top-1.5 left-1.5 w-[5px] h-[5px] rounded-full bg-slate-700 border border-slate-900 shadow-[0_0.5px_0_rgba(255,255,255,0.65)]" />
                   <span aria-hidden="true" className="pointer-events-none absolute top-1.5 right-1.5 w-[5px] h-[5px] rounded-full bg-slate-700 border border-slate-900 shadow-[0_0.5px_0_rgba(255,255,255,0.65)]" />
                   <span aria-hidden="true" className="pointer-events-none absolute bottom-1.5 left-1.5 w-[5px] h-[5px] rounded-full bg-slate-700 border border-slate-900 shadow-[0_0.5px_0_rgba(255,255,255,0.65)]" />
                   <span aria-hidden="true" className="pointer-events-none absolute bottom-1.5 right-1.5 w-[5px] h-[5px] rounded-full bg-slate-700 border border-slate-900 shadow-[0_0.5px_0_rgba(255,255,255,0.65)]" />
 
-                  {/* ZONE 1: Analog Volume Fader Track + Clip-Stage LED Meter + Chrome Exit Key */}
                   <div className="px-3 py-1.5 flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2 min-w-0">
                       <div className="hw-key-slot shrink-0">
                         <button
+                          type="button"
                           onClick={() => setIsMuted((m) => !m)}
                           aria-label="Mute"
                           className="hw-key p-1 rounded-[4px] cursor-pointer"
                         >
-                          {isMuted ? (
-                            <VolumeX className="w-3.5 h-3.5" />
-                          ) : (
-                            <Volume2 className="w-3.5 h-3.5" />
-                          )}
+                          {isMuted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
                         </button>
                       </div>
-                      <AnatomyVolumeFader
-                        value={isMuted ? 0 : volume}
-                        onChange={(v) => {
-                          setIsMuted(false);
-                          setVolume(v);
-                        }}
-                        ariaLabel="Volume"
-                      />
-                      {/* Stage LED Indicator Strip (1s / 3s / 5s / 10s / 15s) */}
+                      <div className="hidden sm:block">
+                        <AnatomyVolumeFader
+                          value={isMuted ? 0 : volume}
+                          onChange={(v) => {
+                            setIsMuted(false);
+                            setVolume(v);
+                          }}
+                          ariaLabel="Volume"
+                        />
+                      </div>
                       <div className="hidden sm:flex items-center gap-1 px-2 py-1 rounded-[5px] bg-[#0e1624] border border-slate-600/70 shadow-[inset_0_2px_4px_rgba(0,0,0,0.85)]">
                         {CLIP_STAGES.map((st, idx) => (
                           <span
@@ -3656,32 +4034,40 @@ export default function App() {
                           {CLIP_STAGES[clipStage].sec}s
                         </span>
                       </div>
-                      {/* Compact Engraved Mechanical Q-Counter & Live Score Window (moved cleanly off Flip Clock!) */}
                       <div className="flex items-center gap-1.5 px-2 py-1 rounded-[5px] bg-[#0e1624] border border-slate-600/70 shadow-[inset_0_2px_4px_rgba(0,0,0,0.85)] font-mono text-[10px] font-black tabular-nums">
                         <span className="text-[#6ee7ff]">
                           Q{String(currentIndex + 1).padStart(2, '0')}/{String(questions.length).padStart(2, '0')}
                         </span>
                         <span className="text-slate-600">|</span>
                         <span className="text-[#f4f7fb]">{score.toLocaleString()}</span>
-                        {combo >= 2 && (
-                          <span className="text-amber-300">×{combo}</span>
-                        )}
+                        {combo >= 2 && <span className="text-amber-300">×{combo}</span>}
                       </div>
                     </div>
-
-                    <div className="hw-key-slot shrink-0">
-                      <button
-                        onClick={leaveToLobby}
-                        className="hw-key px-3 py-1 rounded-[5px] text-[11px] font-black cursor-pointer"
-                      >
-                        {t.exit}
-                      </button>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <div className="hw-key-slot">
+                        <button
+                          type="button"
+                          onClick={() => setShowRules(true)}
+                          className="hw-key px-2 py-1 rounded-[5px] text-[10.5px] font-black inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <BookOpen className="w-3 h-3 shrink-0" />
+                          <span>{t.rulesBtnShort}</span>
+                        </button>
+                      </div>
+                      <div className="hw-key-slot">
+                        <button
+                          type="button"
+                          onClick={leaveToLobby}
+                          className="hw-key px-2.5 py-1 rounded-[5px] text-[10.5px] font-black cursor-pointer"
+                        >
+                          {t.exit}
+                        </button>
+                      </div>
                     </div>
                   </div>
 
                   <div className="cnc-groove" />
 
-                  {/* ZONE 2: 附圖2! 4 Staggered 3D Cylindrical Rolling Seeburg Option Drums (A -> B -> C -> D synced with vinyl swap!) */}
                   <div className="flex-1 px-2.5 py-1.5 flex flex-col justify-between gap-1.5">
                     {currentQuestion.options.map((opt, idx) => (
                       <MechanicalQuizOptionDrum
@@ -3696,6 +4082,7 @@ export default function App() {
                         isSwapping={isSwapping}
                         originalBadge={t.originalBadge}
                         coverBadge={t.coverBadge}
+                        uiLang={uiLang}
                         onSelect={() => handleAnswer(opt.id)}
                       />
                     ))}
@@ -3703,7 +4090,6 @@ export default function App() {
 
                   <div className="cnc-groove" />
 
-                  {/* ZONE 3: Next-Track Radiant Glass Push-Bar (Host/Solo Revealed) OR Waiting-for-Host OLED Bar (Party Guest Revealed) OR Stage Reward Bar */}
                   <div className="px-3 py-1.5">
                     {isRevealed ? (
                       playMode === 'party' && !isHost ? (
@@ -3718,6 +4104,7 @@ export default function App() {
                       ) : (
                         <div className="start-bezel-well w-full h-[40px]">
                           <button
+                            type="button"
                             onClick={handleNextQuestion}
                             className="start-glass-bar w-full h-full px-3 rounded-[6px] text-xs sm:text-[13.5px] font-black tracking-wide flex items-center justify-center cursor-pointer"
                           >
@@ -3734,17 +4121,44 @@ export default function App() {
                         <span className="text-sky-300 font-bold tracking-wider uppercase truncate">
                           SELECT TRACK · {t.ptsForCorrect(CLIP_STAGES[clipStage].points)}
                         </span>
-                        <span className="text-slate-400 font-bold shrink-0">
-                          A – D
-                        </span>
+                        <span className="text-slate-400 font-bold shrink-0">A – D</span>
                       </div>
                     )}
                   </div>
                 </div>
-              )}
+              ) : (
+                <DigitalQuizOptionsDeck
+                  t={t}
+                  uiLang={uiLang}
+                  currentQuestion={currentQuestion}
+                  currentIndex={currentIndex}
+                  totalQuestions={questions.length}
+                  score={score}
+                  combo={combo}
+                  clipSec={CLIP_STAGES[clipStage].sec}
+                  clipPoints={CLIP_STAGES[clipStage].points}
+                  volume={volume}
+                  isMuted={isMuted}
+                  onToggleMute={() => setIsMuted((m) => !m)}
+                  onChangeVolume={(v) => {
+                    setIsMuted(false);
+                    setVolume(v);
+                  }}
+                  isRevealed={isRevealed}
+                  chosenId={chosenId}
+                  lastOutcome={lastOutcome}
+                  playMode={playMode}
+                  isHost={isHost}
+                  onAnswer={(songId) => handleAnswer(songId)}
+                  onNextQuestion={handleNextQuestion}
+                  onOpenRules={() => setShowRules(true)}
+                  onExit={leaveToLobby}
+                />
+              ))}
 
-              {/* PARTY ROOM: Analog CNC Brushed-Aluminum Player Roster inside Right Bay (Exact Lobby Height!) */}
-              {screen === 'party_room' && (
+            {/* PARTY ROOM RIGHT BAY */}
+            {effectiveScreen === 'party_room' &&
+              (isVerA ? (
                 <div className="cnc-faceplate w-full h-full flex flex-col justify-between overflow-hidden">
                   <span aria-hidden="true" className="pointer-events-none absolute top-1.5 left-1.5 w-[5px] h-[5px] rounded-full bg-slate-700 border border-slate-900 shadow-[0_0.5px_0_rgba(255,255,255,0.65)]" />
                   <span aria-hidden="true" className="pointer-events-none absolute top-1.5 right-1.5 w-[5px] h-[5px] rounded-full bg-slate-700 border border-slate-900 shadow-[0_0.5px_0_rgba(255,255,255,0.65)]" />
@@ -3793,8 +4207,6 @@ export default function App() {
                     </div>
                   </div>
                   <div className="cnc-groove" />
-
-                  {/* Recessed Dark Seeburg Player-Card Rack (or Full-Room Notice for Rejected Guests!) */}
                   <div className="flex-1 p-2.5 min-h-0 flex flex-col">
                     {!isHost && isRoomFull ? (
                       <div className="flex-1 rounded-[8px] bg-[#0c1422] border border-amber-400/50 shadow-[inset_0_4px_12px_rgba(0,0,0,0.9),0_1px_0_rgba(255,255,255,0.55)] p-4 flex flex-col items-center justify-center text-center gap-2">
@@ -3806,7 +4218,7 @@ export default function App() {
                         </p>
                       </div>
                     ) : (
-                      <div className="flex-1 overflow-y-auto jb-scroll rounded-[8px] bg-[#0c1422] border border-slate-700/80 shadow-[inset_0_4px_12px_rgba(0,0,0,0.9),0_1px_0_rgba(255,255,255,0.55)] p-1.5 space-y-1.5 max-h-52">
+                      <div className="flex-1 overflow-y-auto jb-scroll rounded-[8px] bg-[#0c1422] border border-slate-700/80 shadow-[inset_0_4px_12px_rgba(0,0,0,0.9),0_1px_0_rgba(255,255,255,0.55)] p-1.5 space-y-1.5 max-h-56">
                         {partyPlayers.map((p) => (
                           <div
                             key={p.id}
@@ -3827,7 +4239,6 @@ export default function App() {
                     )}
                   </div>
                   <div className="cnc-groove" />
-
                   <div className="p-2.5">
                     {!isHost && isRoomFull ? (
                       <div className="hw-key-slot w-full">
@@ -3849,49 +4260,45 @@ export default function App() {
                           <span className="relative z-10 truncate max-w-full">{t.startPartySync}</span>
                         </button>
                       </div>
+                    ) : audioUnlocked || isPlaying ? (
+                      <div className="h-[42px] px-3 rounded-[7px] bg-[#0d1626] border border-emerald-400/45 shadow-[inset_0_2px_6px_rgba(0,0,0,0.9)] flex items-center justify-center gap-2 text-emerald-300 text-xs font-black">
+                        <span className="w-[7px] h-[7px] rounded-full bg-emerald-400 shadow-[0_0_6px_#34d399] shrink-0" />
+                        <span className="truncate">{t.mobileAudioReady}</span>
+                      </div>
                     ) : (
-                      audioUnlocked || isPlaying ? (
-                        <div className="h-[42px] px-3 rounded-[7px] bg-[#0d1626] border border-emerald-400/45 shadow-[inset_0_2px_6px_rgba(0,0,0,0.9)] flex items-center justify-center gap-2 text-emerald-300 text-xs font-black">
-                          <span className="w-[7px] h-[7px] rounded-full bg-emerald-400 shadow-[0_0_6px_#34d399] shrink-0" />
-                          <span className="truncate">{t.mobileAudioReady}</span>
-                        </div>
-                      ) : (
-                        <div className="start-bezel-well w-full h-[42px]">
-                          <button
-                            type="button"
-                            data-audio-self-handled="1"
-                            onClick={() => {
-                              setUserPausedLobby(false);
-                              setAudioPlayBlocked(false);
-                              const didSyncUnlock = engineRef.current?.unlockFromGesture(lobbyTrack?.id);
-                              if (didSyncUnlock) {
-                                setAudioUnlocked(true);
-                              }
-                              if (lobbyTrack) {
-                                engineRef.current?.playSmartClip(
-                                  lobbyTrack.id,
-                                  'vocal',
-                                  lobbyTrack.type === 'cover',
-                                  null,
-                                  null,
-                                  lobbyTrack.duration
-                                );
-                              }
-                            }}
-                            className="start-glass-bar w-full h-full rounded-[6px] text-xs font-black inline-flex items-center justify-center gap-1.5 px-3 cursor-pointer"
-                          >
-                            <Volume2 className="w-4 h-4 relative z-10 shrink-0" />
-                            <span className="relative z-10 truncate">{t.unlockMobileAudioBtn}</span>
-                          </button>
-                        </div>
-                      )
+                      <div className="start-bezel-well w-full h-[42px]">
+                        <button
+                          type="button"
+                          data-audio-self-handled="1"
+                          onClick={handleUnlockPartyMobileAudio}
+                          className="start-glass-bar w-full h-full rounded-[6px] text-xs font-black inline-flex items-center justify-center gap-1.5 px-3 cursor-pointer"
+                        >
+                          <Volume2 className="w-4 h-4 relative z-10 shrink-0" />
+                          <span className="relative z-10 truncate">{t.unlockMobileAudioBtn}</span>
+                        </button>
+                      </div>
                     )}
                   </div>
                 </div>
-              )}
+              ) : (
+                <DigitalPartyRoomRight
+                  t={t}
+                  playerId={playerId}
+                  partyPlayers={partyPlayers}
+                  maxPlayers={settings.maxPlayers}
+                  isHost={isHost}
+                  isRoomFull={isRoomFull}
+                  audioReady={audioUnlocked || isPlaying}
+                  onUpdateMaxPlayers={updatePartyMaxPlayers}
+                  onLeaveRoom={leaveToLobby}
+                  onStartPartyGame={startPartyGame}
+                  onUnlockMobileAudio={handleUnlockPartyMobileAudio}
+                />
+              ))}
 
-              {/* 附圖8: ANALOG CNC BRUSHED-ALUMINUM RESULT RIGHT BAY (Party Standings + Setlist Tabs | Solo Setlist) */}
-              {screen === 'result' && (
+            {/* RESULT RIGHT BAY (B-Version Digital OLED 本場歌單回顧 & 同房排名 OR A-Version Analog CNC!) */}
+            {effectiveScreen === 'result' &&
+              (isVerA ? (
                 <div className="cnc-faceplate w-full h-full flex flex-col overflow-hidden">
                   <span aria-hidden="true" className="pointer-events-none absolute top-1.5 left-1.5 w-[5px] h-[5px] rounded-full bg-slate-700 border border-slate-900 shadow-[0_0.5px_0_rgba(255,255,255,0.65)]" />
                   <span aria-hidden="true" className="pointer-events-none absolute top-1.5 right-1.5 w-[5px] h-[5px] rounded-full bg-slate-700 border border-slate-900 shadow-[0_0.5px_0_rgba(255,255,255,0.65)]" />
@@ -3906,9 +4313,7 @@ export default function App() {
                             type="button"
                             onClick={() => setResultRightTab('standings')}
                             className={`px-2.5 py-1 rounded-[4px] text-[10.5px] font-black inline-flex items-center gap-1 cursor-pointer transition ${
-                              resultRightTab === 'standings'
-                                ? 'brand-glass-cyan-active'
-                                : 'hw-key'
+                              resultRightTab === 'standings' ? 'brand-glass-cyan-active' : 'hw-key'
                             }`}
                           >
                             <Trophy className="w-3 h-3 shrink-0" />
@@ -3920,9 +4325,7 @@ export default function App() {
                             type="button"
                             onClick={() => setResultRightTab('setlist')}
                             className={`px-2.5 py-1 rounded-[4px] text-[10.5px] font-black inline-flex items-center gap-1 cursor-pointer transition ${
-                              resultRightTab === 'setlist'
-                                ? 'brand-glass-cyan-active'
-                                : 'hw-key'
+                              resultRightTab === 'setlist' ? 'brand-glass-cyan-active' : 'hw-key'
                             }`}
                           >
                             <span>{t.partySetlistTab}</span>
@@ -3941,11 +4344,9 @@ export default function App() {
                     </span>
                   </div>
                   <div className="cnc-groove" />
-
-                  {/* Recessed Dark Seeburg Rack: Party Standings Leaderboard OR Session MV Setlist */}
                   <div className="flex-1 p-2.5 min-h-0 flex flex-col">
                     {isPartyResult && resultRightTab === 'standings' ? (
-                      <div className="flex-1 overflow-y-auto jb-scroll rounded-[8px] bg-[#0c1422] border border-slate-700/80 shadow-[inset_0_4px_12px_rgba(0,0,0,0.9),0_1px_0_rgba(255,255,255,0.55)] p-1.5 space-y-1.5 max-h-[268px]">
+                      <div className="flex-1 overflow-y-auto jb-scroll rounded-[8px] bg-[#0c1422] border border-slate-700/80 shadow-[inset_0_4px_12px_rgba(0,0,0,0.9),0_1px_0_rgba(255,255,255,0.55)] p-1.5 space-y-1.5 max-h-[288px]">
                         {partyStandings.map((entry) => {
                           const isSelf = Boolean(entry.isSelf);
                           const isFirst = entry.rank === 1;
@@ -3982,17 +4383,9 @@ export default function App() {
                                 </span>
                                 <div className="min-w-0 flex items-center gap-1.5">
                                   {entry.isHost && (
-                                    <Crown
-                                      className={`w-3.5 h-3.5 shrink-0 ${
-                                        isSelf ? 'text-[#f0dca8]' : 'text-[#0284c7]'
-                                      }`}
-                                    />
+                                    <Crown className={`w-3.5 h-3.5 shrink-0 ${isSelf ? 'text-[#f0dca8]' : 'text-[#0284c7]'}`} />
                                   )}
-                                  <span
-                                    className={`text-xs font-black truncate ${
-                                      isSelf ? 'text-white' : 'text-[#0f172a]'
-                                    }`}
-                                  >
+                                  <span className={`text-xs font-black truncate ${isSelf ? 'text-white' : 'text-[#0f172a]'}`}>
                                     {entry.name}
                                   </span>
                                   {isSelf && (
@@ -4004,21 +4397,11 @@ export default function App() {
                               </div>
                               <div className="flex items-center gap-2 shrink-0">
                                 {typeof entry.accuracy === 'number' && (
-                                  <span
-                                    className={`text-[10px] font-mono font-bold tabular-nums ${
-                                      isSelf ? 'text-sky-200/90' : 'text-[#475569]'
-                                    }`}
-                                  >
+                                  <span className={`text-[10px] font-mono font-bold tabular-nums ${isSelf ? 'text-sky-200/90' : 'text-[#475569]'}`}>
                                     {entry.accuracy}%
                                   </span>
                                 )}
-                                <span
-                                  className={`px-2 py-0.5 rounded-[4px] font-mono text-xs font-black tabular-nums border ${
-                                    isSelf
-                                      ? 'bg-[#081322] border-[#38e2ff]/55 text-[#66ebff]'
-                                      : 'bg-[#0f1928] border-slate-700 text-[#f4f7fb]'
-                                  }`}
-                                >
+                                <span className={`px-2 py-0.5 rounded-[4px] font-mono text-xs font-black tabular-nums border ${isSelf ? 'bg-[#081322] border-[#38e2ff]/55 text-[#66ebff]' : 'bg-[#0f1928] border-slate-700 text-[#f4f7fb]'}`}>
                                   {entry.score.toLocaleString()} {t.cardPtsSuffix}
                                 </span>
                               </div>
@@ -4027,7 +4410,7 @@ export default function App() {
                         })}
                       </div>
                     ) : (
-                      <div className="flex-1 overflow-y-auto jb-scroll rounded-[8px] bg-[#0c1422] border border-slate-700/80 shadow-[inset_0_4px_12px_rgba(0,0,0,0.9),0_1px_0_rgba(255,255,255,0.55)] p-1.5 space-y-1.5 max-h-[268px]">
+                      <div className="flex-1 overflow-y-auto jb-scroll rounded-[8px] bg-[#0c1422] border border-slate-700/80 shadow-[inset_0_4px_12px_rgba(0,0,0,0.9),0_1px_0_rgba(255,255,255,0.55)] p-1.5 space-y-1.5 max-h-[288px]">
                         {records.map((rec, i) => {
                           const ans = rec.question.answer;
                           const jp = getCleanJpTitle(ans);
@@ -4036,30 +4419,14 @@ export default function App() {
                               key={i}
                               className="ticket-paper-surface rounded-[5px] px-2.5 py-1.5 border border-[#b9a57e]/80 shadow-[0_1px_3px_rgba(0,0,0,0.45)] flex items-center justify-between gap-2 relative overflow-hidden"
                             >
-                              {/* Top Seeburg dual-brand stripe */}
-                              <div
-                                aria-hidden="true"
-                                className="pointer-events-none absolute top-0 inset-x-0 h-[2px] bg-gradient-to-r from-[#0284c7] via-[#4f6bff] to-[#0284c7] opacity-80"
-                              />
+                              <div aria-hidden="true" className="pointer-events-none absolute top-0 inset-x-0 h-[2px] bg-gradient-to-r from-[#0284c7] via-[#4f6bff] to-[#0284c7] opacity-80" />
                               <div className="flex items-center gap-2 min-w-0">
-                                <span
-                                  className={`w-[18px] h-[18px] rounded-full flex items-center justify-center shrink-0 border border-slate-900/60 ${
-                                    rec.isCorrect
-                                      ? 'bg-emerald-500 text-white shadow-[0_0_6px_rgba(16,185,129,0.6)]'
-                                      : 'bg-rose-500 text-white shadow-[0_0_6px_rgba(244,63,94,0.6)]'
-                                  }`}
-                                >
-                                  {rec.isCorrect ? (
-                                    <Check className="w-3 h-3 stroke-[3]" />
-                                  ) : (
-                                    <X className="w-3 h-3 stroke-[3]" />
-                                  )}
+                                <span className={`w-[18px] h-[18px] rounded-full flex items-center justify-center shrink-0 border border-slate-900/60 ${rec.isCorrect ? 'bg-emerald-500 text-white shadow-[0_0_6px_rgba(16,185,129,0.6)]' : 'bg-rose-500 text-white shadow-[0_0_6px_rgba(244,63,94,0.6)]'}`}>
+                                  {rec.isCorrect ? <Check className="w-3 h-3 stroke-[3]" /> : <X className="w-3 h-3 stroke-[3]" />}
                                 </span>
                                 <div className="min-w-0">
                                   <div className="flex items-baseline gap-1 min-w-0">
-                                    <span className="text-[12px] font-black text-[#0f172a] truncate">
-                                      {ans.title}
-                                    </span>
+                                    <span className="text-[12px] font-black text-[#0f172a] truncate">{ans.title}</span>
                                     {jp && (
                                       <span className="text-[10.5px] font-bold text-[#475569] truncate shrink-0 max-w-[44%]">
                                         / {jp}
@@ -4088,10 +4455,279 @@ export default function App() {
                     )}
                   </div>
                 </div>
-              )}
-            </div>
-          </section>
+              ) : (
+                <DigitalResultRight
+                  t={t}
+                  uiLang={uiLang}
+                  isPartyResult={isPartyResult}
+                  resultRightTab={resultRightTab}
+                  setResultRightTab={setResultRightTab}
+                  roomCode={roomCode}
+                  partyStandings={partyStandings}
+                  records={records}
+                  correctCount={correctCount}
+                />
+              ))}
           </div>
+        </section>
+      </div>
+    );
+  };
+
+  const isLayeredDetachActive = frameKnockCount > 0 || isFrameDetaching;
+  const oppositeVersion: 'A' | 'B' = jukeboxVersion === 'B' ? 'A' : 'B';
+  // Base cabinet ALWAYS stays mounted in ONE single React branch (zero MV/Drum/Spectrum/Vinyl remount!):
+  // While detaching, base renders oppositeVersion underneath while detachingOverlay holds ONLY the dropping current version!
+  const effectiveBaseVersion: 'A' | 'B' = isLayeredDetachActive ? oppositeVersion : jukeboxVersion;
+
+  return (
+    <div className="studio-stage flex flex-col items-center justify-start lg:justify-center px-2.5 sm:px-4 py-2 sm:py-2 overflow-x-clip">
+      {/* Who's COVER? Obsidian Vinyl Prism Opening Motion-Logo Splash + CNC Skip Key */}
+      {showIntro && (
+        <WhosCoverIntro
+          fading={introFading}
+          skipLabel={t.introSkip}
+          onComplete={dismissIntro}
+          onSkip={() => {
+            const track = lobbyTrackRef.current;
+            if (track && (screenRef.current === 'standby' || screenRef.current === 'lobby')) {
+              introAudioStartedRef.current = true;
+              setUserPausedLobby(false);
+              engineRef.current?.playSmartClip(
+                track.id,
+                'vocal',
+                track.type === 'cover',
+                null,
+                null,
+                track.duration
+              );
+            } else {
+              engineRef.current?.unlockFromGesture(track?.id, undefined, track?.duration);
+            }
+            dismissIntro();
+          }}
+        />
+      )}
+
+      {/* In-Viewport 1×1 Clipped Invisible YouTube IFrame Player (inner 200×200 satisfies YT API, 1×1 clip prevents any visual leak while staying inside viewport for iOS Safari!) */}
+      <div
+        aria-hidden="true"
+        className="fixed bottom-0 right-0 w-[1px] h-[1px] opacity-[0.01] pointer-events-none overflow-hidden"
+      >
+        <div id="yt-hidden-player" className="w-[200px] h-[200px]" />
+      </div>
+
+      {/* ==================== DETACHED TOP-LEFT & TOP-RIGHT CORNER HEADER (Centered on Mobile, Split on Desktop) ==================== */}
+      <header className="w-full max-w-[1180px] flex flex-col md:flex-row md:flex-wrap items-center justify-center md:justify-between gap-2 px-1 sm:px-2 mb-2 z-30">
+        {/* Mobile: Centered | Desktop (md+): Top-Left (returns to State 1 Standby Preview) */}
+        <button
+          onClick={leaveToStandby}
+          className="flex items-center justify-center group cursor-pointer shrink-0 overflow-visible"
+          title="Who's COVER?｜hololive production song challenge"
+          aria-label="Who's COVER?"
+        >
+          <img
+            src="/brand/whos-cover-header-logo.svg?v=2"
+            alt="Who's COVER?"
+            className="h-[46px] sm:h-[54px] w-auto object-contain transition-transform duration-150 group-hover:scale-[1.03]"
+          />
+        </button>
+
+        {/* Center Slot (B-Version ONLY): Sleek 3-Stage Step Strip inside Header -> ZERO Cabinet Height Difference vs A-Version! */}
+        {jukeboxVersion === 'B' && (
+          <div className="order-3 lg:order-none w-full lg:w-auto flex flex-wrap items-center justify-center gap-x-2 gap-y-1 px-2.5 py-1 rounded-[7px] bg-gradient-to-b from-[#0b1322] via-[#101c31] to-[#08101e] border border-sky-400/35 shadow-[inset_0_2px_6px_rgba(0,0,0,0.88)] text-[10.5px] sm:text-[11px] font-mono font-black tracking-wide">
+            {(
+              [
+                { id: 'standby', label: t.stepPreviewLabel },
+                { id: 'lobby', label: t.stepSetupLabel },
+                { id: 'playing', label: screen === 'result' ? t.stepResultLabel : t.stepPlayingLabel },
+              ] as const
+            ).map((step, i) => {
+              const isActive =
+                (step.id === 'standby' && screen === 'standby') ||
+                (step.id === 'lobby' && (screen === 'lobby' || screen === 'party_room')) ||
+                (step.id === 'playing' && (screen === 'playing' || screen === 'result'));
+              const isDone =
+                (step.id === 'standby' && screen !== 'standby') ||
+                (step.id === 'lobby' && (screen === 'playing' || screen === 'result'));
+              const canJump =
+                screen !== 'playing' &&
+                ((step.id === 'standby' && screen !== 'standby') ||
+                  (step.id === 'lobby' && screen === 'standby'));
+              const handleStepClick = () => {
+                if (step.id === 'standby') {
+                  leaveToStandby();
+                } else if (step.id === 'lobby') {
+                  setShowTour(false);
+                  setScreen('lobby');
+                }
+              };
+              return (
+                <React.Fragment key={step.id}>
+                  {i > 0 && <span className="text-slate-600 select-none">›</span>}
+                  {canJump ? (
+                    <button
+                      type="button"
+                      onClick={handleStepClick}
+                      className={`inline-flex items-center gap-1 whitespace-nowrap cursor-pointer hover:text-white transition ${
+                        isDone ? 'text-slate-300' : 'text-slate-400'
+                      }`}
+                    >
+                      <span
+                        className={`w-[5px] h-[5px] rounded-full shrink-0 ${
+                          isDone ? 'bg-emerald-400/80' : 'bg-slate-500'
+                        }`}
+                      />
+                      <span>{step.label}</span>
+                    </button>
+                  ) : (
+                    <span
+                      className={`inline-flex items-center gap-1 whitespace-nowrap ${
+                        isActive
+                          ? 'text-[#5ce6ff] drop-shadow-[0_0_8px_rgba(56,226,255,0.65)]'
+                          : isDone
+                            ? 'text-slate-300'
+                            : 'text-slate-500'
+                      }`}
+                    >
+                      <span
+                        className={`w-[5px] h-[5px] rounded-full shrink-0 ${
+                          isActive
+                            ? 'bg-[#38e2ff] shadow-[0_0_6px_#38e2ff]'
+                            : isDone
+                              ? 'bg-emerald-400/80'
+                              : 'bg-slate-600'
+                        }`}
+                      />
+                      <span>{step.label}</span>
+                    </span>
+                  )}
+                </React.Fragment>
+              );
+            })}
+            {screen !== 'standby' && (
+              <button
+                type="button"
+                onClick={screen === 'lobby' ? leaveToStandby : leaveToLobby}
+                className="ml-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-[5px] bg-[#162338] hover:bg-[#1f314d] border border-sky-400/45 text-[10px] font-black text-sky-100 whitespace-nowrap cursor-pointer transition"
+              >
+                <ArrowLeft className="w-3 h-3 shrink-0" />
+                <span>
+                  {(screen === 'lobby' ? t.backToPreviewBtn : t.backToSetupBtn).replace(/^←\s*/, '')}
+                </span>
+              </button>
+            )}
+          </div>
+        )}
+
+        {/* Mobile: Centered | Desktop (md+): Top-Right CNC Brushed-Aluminum Auxiliary Control Panel */}
+        <div className="cnc-faceplate flex flex-wrap items-center justify-center md:justify-end gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-1.5 !rounded-[10px]">
+          <span aria-hidden="true" className="pointer-events-none absolute top-[4px] left-[4px] w-[4px] h-[4px] rounded-full bg-slate-700 border border-slate-900 shadow-[0_0.5px_0_rgba(255,255,255,0.65)]" />
+          <span aria-hidden="true" className="pointer-events-none absolute top-[4px] right-[4px] w-[4px] h-[4px] rounded-full bg-slate-700 border border-slate-900 shadow-[0_0.5px_0_rgba(255,255,255,0.65)]" />
+          <span aria-hidden="true" className="pointer-events-none absolute bottom-[4px] left-[4px] w-[4px] h-[4px] rounded-full bg-slate-700 border border-slate-900 shadow-[0_0.5px_0_rgba(255,255,255,0.65)]" />
+          <span aria-hidden="true" className="pointer-events-none absolute bottom-[4px] right-[4px] w-[4px] h-[4px] rounded-full bg-slate-700 border border-slate-900 shadow-[0_0.5px_0_rgba(255,255,255,0.65)]" />
+
+          {/* Recessed Dark-Glass LED Language Switcher Window (ZH | EN | JP | ID) */}
+          <div
+            className="inline-flex items-center px-2.5 py-1 rounded-[6px] bg-gradient-to-b from-[#0b1322] via-[#111e33] to-[#0b1424] border border-slate-700/90 shadow-[inset_0_2px_6px_rgba(0,0,0,0.92),0_1px_0_rgba(255,255,255,0.62)]"
+            role="group"
+            aria-label="Language"
+          >
+            <span
+              aria-hidden="true"
+              className="w-[5px] h-[5px] rounded-full bg-[#38e2ff] shadow-[0_0_6px_#38e2ff] mr-2 shrink-0"
+            />
+            {UI_LANGS.map((l, idx) => {
+              const active = uiLang === l.code;
+              return (
+                <React.Fragment key={l.code}>
+                  {idx > 0 && (
+                    <span className="mx-1 sm:mx-1.5 text-[10px] text-slate-500/80 select-none">|</span>
+                  )}
+                  <button
+                    onClick={() => handleSelectUiLang(l.code)}
+                    className={`text-[11px] sm:text-[12px] font-mono font-black tracking-wider transition cursor-pointer ${
+                      active
+                        ? 'text-[#4ce4ff] drop-shadow-[0_0_8px_rgba(56,220,255,0.9)]'
+                        : 'text-slate-300/80 hover:text-white'
+                    }`}
+                  >
+                    {l.label}
+                  </button>
+                </React.Fragment>
+              );
+            })}
+          </div>
+
+          {/* Vertical CNC Machined Parting Groove */}
+          <span
+            aria-hidden="true"
+            className="hidden sm:block w-[2px] h-[22px] rounded-full bg-gradient-to-r from-slate-900/70 via-slate-900/70 to-white/55 shrink-0"
+          />
+
+          {/* 2 Chamfered Recessed-Slot Brushed-Chrome Physical Utility Keys (Guide + About) */}
+          <div className="flex items-center gap-1.5">
+            <div className="hw-key-slot">
+              <button
+                type="button"
+                onClick={() => {
+                  if (screen === 'playing') {
+                    setShowRules(true);
+                  } else if (jukeboxVersion === 'A') {
+                    if (screen !== 'lobby') leaveToLobby();
+                    setTourStep(0);
+                    setShowTour(true);
+                  } else {
+                    if (screen !== 'standby') leaveToStandby();
+                    setTourStep(0);
+                    setShowTour(true);
+                  }
+                }}
+                className={`px-2.5 sm:px-3 py-1 rounded-[5px] text-[11px] sm:text-[12.5px] font-black whitespace-nowrap inline-flex items-center gap-1 cursor-pointer ${
+                  jukeboxVersion === 'B' && screen === 'standby'
+                    ? 'brand-glass-key brand-glass-cyan-active'
+                    : 'hw-key'
+                }`}
+              >
+                <BookOpen className="w-3.5 h-3.5 shrink-0" />
+                <span>{t.guide}</span>
+              </button>
+            </div>
+            <div className="hw-key-slot">
+              <button
+                type="button"
+                onClick={() => setShowAbout(true)}
+                className="hw-key px-2.5 sm:px-3 py-1 rounded-[5px] text-[11px] sm:text-[12.5px] font-black whitespace-nowrap cursor-pointer"
+              >
+                {t.about}
+              </button>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      {/* ==================== RESPONSIVE AUDIO-REACTIVE NEON ARCH JUKEBOX CABINET (EQUAL HEIGHT A/B!) ==================== */}
+      <main
+        className="w-full"
+        data-screen={jukeboxVersion === 'A' && screen === 'standby' ? 'lobby' : screen}
+        data-jukebox-version={jukeboxVersion}
+        data-question-index={currentIndex}
+        data-question-answer-id={currentQuestion?.answer.id || ''}
+        data-active-audio-id={activeAudioVideoId}
+      >
+        <AudioReactiveArch
+          isPlaying={visualPlaying}
+          showArchKnockSpot={true}
+          onArchKnock={handleArchKnock}
+          onArchHover={warmKnockFoley}
+          frameKnockCount={frameKnockCount}
+          frameKnockAnimKey={frameKnockAnimKey}
+          isFrameDetaching={isFrameDetaching}
+          fixedBayCutouts={fixedBayCutouts}
+          cabinetRef={cabinetRef}
+          detachingOverlay={isLayeredDetachActive ? renderCabinetBody(jukeboxVersion, true) : undefined}
+        >
+          {renderCabinetBody(effectiveBaseVersion, false)}
         </AudioReactiveArch>
       </main>
 
@@ -4117,20 +4753,33 @@ export default function App() {
         </section>
       )}
 
-      {/* ==================== INTERACTIVE SPOTLIGHT GUIDED WALKTHROUGH ==================== */}
-      {!showIntro && !partyEntryModal && showTour && screen === 'lobby' && (
-        <SpotlightTour
-          steps={t.tourSteps}
-          stepIndex={tourStep}
-          badgeLabel={t.tourBadge}
-          prevLabel={t.tourPrev}
-          nextLabel={t.tourNext}
-          startLabel={t.tourStart}
-          skipLabel={t.tourSkip}
-          onStepChange={setTourStep}
-          onFinish={finishTour}
+      {/* ==================== CNC BRUSHED-ALUMINUM RULES & SCORING MODAL ==================== */}
+      {showRules && (
+        <RulesModal
+          onClose={() => setShowRules(false)}
+          labels={t.rulesModal}
         />
       )}
+
+      {/* ==================== FORCED INTERACTIVE SPOTLIGHT WALKTHROUGH (Opens on EVERY Visit!) ==================== */}
+      {!showIntro &&
+        !partyEntryModal &&
+        showTour &&
+        ((jukeboxVersion === 'B' && screen === 'standby') ||
+          (jukeboxVersion === 'A' && screen === 'lobby')) && (
+          <SpotlightTour
+            steps={jukeboxVersion === 'B' ? t.standbyTourSteps : t.tourSteps}
+            stepIndex={tourStep}
+            badgeLabel={t.tourBadge}
+            prevLabel={t.tourPrev}
+            nextLabel={t.tourNext}
+            startLabel={t.tourStart}
+            skipLabel={t.tourSkip}
+            variant={jukeboxVersion === 'B' ? 'digital' : 'analog'}
+            onStepChange={setTourStep}
+            onFinish={finishTour}
+          />
+        )}
 
       {/* ==================== CNC BRUSHED-ALUMINUM PARTY NICKNAME ENTRY MODAL ==================== */}
       {!showIntro && partyEntryModal && (() => {
@@ -4520,8 +5169,68 @@ export default function App() {
         );
       })()}
 
-      {/* ==================== CNC BRUSHED-ALUMINUM GLOBAL LEADERBOARD MODAL ==================== */}
-      {showLeaderboardModal && (
+      {/* ==================== GLOBAL LEADERBOARD MODAL (B-Version Digital OLED OR A-Version Analog CNC!) ==================== */}
+      {showLeaderboardModal &&
+        (jukeboxVersion === 'B' ? (
+          <DigitalLeaderboardModal
+            t={t}
+            uiLang={uiLang}
+            screen={screen}
+            recordsCount={records.length}
+            score={score}
+            accuracy={accuracy}
+            currentRunId={currentRunId}
+            submittedLbRun={submittedLbRun}
+            lbSource={lbSource}
+            lbTotal={lbTotal}
+            lbLoading={lbLoading}
+            lbEntries={lbEntries}
+            lbFilters={lbFilters}
+            lbNameInput={lbNameInput}
+            setLbNameInput={setLbNameInput}
+            lbNameError={lbNameError}
+            setLbNameError={setLbNameError}
+            lbSubmitting={lbSubmitting}
+            lbInputRef={lbInputRef}
+            isViewingExactCurrentBoard={isViewingExactCurrentBoard}
+            isViewingBroadBoard={isViewingBroadBoard}
+            lbSelectedTalentObj={lbSelectedTalentObj}
+            lbGenOptions={lbGenKnobOptions}
+            lbCountOptions={lbCountKnobOptions}
+            lbTimeOptions={lbTimeKnobOptions}
+            lbYearOptions={lbYearKnobOptions}
+            lbOffsetOptions={lbOffsetKnobOptions}
+            currentRunSummary={formatEntryRulesSummary({
+              branch: settings.branch,
+              songType: settings.songType,
+              includeCollabs: settings.includeCollabs,
+              talentFilter: settings.talentFilter,
+              genFilter: settings.genFilter,
+              questionCount: Math.max(1, records.length),
+              timeLimit: settings.timeLimit,
+              yearRange: settings.yearRange,
+              playOffset: settings.playOffset,
+            })}
+            formatEntrySummary={formatEntryRulesSummary}
+            onClose={() => setShowLeaderboardModal(false)}
+            onSubmitLeaderboard={handleSubmitLeaderboard}
+            onSelectExactPreset={() => {
+              setLbFilters(currentBoardFilters);
+              loadLeaderboard(currentBoardFilters);
+            }}
+            onSelectBroadPreset={() => {
+              const broad = createBroadLeaderboardFilters();
+              setLbFilters(broad);
+              loadLeaderboard(broad);
+            }}
+            onUpdateFilters={updateLeaderboardFilters}
+            onOpenOshiPicker={() => {
+              setTalentPickerTarget('leaderboard');
+              setTalentQuery('');
+              setShowTalentPicker(true);
+            }}
+          />
+        ) : (
         <div
           className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-2.5 sm:p-4"
           onClick={() => setShowLeaderboardModal(false)}
@@ -4969,7 +5678,7 @@ export default function App() {
             </div>
           </div>
         </div>
-      )}
+        ))}
 
       {/* ==================== MINIMAL SCORE CARD LIGHTBOX & SNS SHARE MODAL ==================== */}
       {showShareModal && (

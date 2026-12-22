@@ -8,9 +8,7 @@
  *  - ZERO bottom-left / bottom-right overlay text boxes — 100% pure unobstructed mechanical chamber!
  */
 
-import React, { useEffect, useRef } from 'react';
-import jukeboxAsset from '../assets/jukebox-mech/jukebox.json';
-import { TURN } from '../assets/jukebox-mech/runtime.js';
+import React, { memo, useEffect, useRef } from 'react';
 import {
   SLOT_COUNT,
   SWAP_DURATION,
@@ -18,12 +16,35 @@ import {
 } from '../assets/jukebox-mech/motion.js';
 import '../assets/jukebox-mech/turn.css';
 
+type JukeboxAssetPayload = {
+  layers: { back: string; rack: string; mech: string; front: string };
+  turn: Record<string, unknown>;
+};
+
+let cachedMechPromise: Promise<{ asset: JukeboxAssetPayload; TURN: { mount: (stage: HTMLElement, turn: Record<string, unknown>) => any } }> | null = null;
+
+function loadJukeboxMechanism() {
+  if (!cachedMechPromise) {
+    cachedMechPromise = Promise.all([
+      fetch('/data/jukebox-mech.json').then((r) => {
+        if (!r.ok) throw new Error(`jukebox-mech HTTP ${r.status}`);
+        return r.json() as Promise<JukeboxAssetPayload>;
+      }),
+      import('../assets/jukebox-mech/runtime.js').then((m) => m.TURN),
+    ]).then(([asset, TURN]) => ({ asset, TURN }));
+  }
+  return cachedMechPromise;
+}
+
 interface AnatomyVinylChangerProps {
   trackKey: string;
   isPlaying: boolean;
   isStarsTheme?: boolean;
+  compact?: boolean;
   onUnlockAudio?: () => void;
+  onTogglePlay?: () => void;
   onSwapSettled?: () => void;
+  ariaLabel?: string;
 }
 
 function hashToSlot(key: string): number {
@@ -35,12 +56,15 @@ function hashToSlot(key: string): number {
   return Math.abs(h) % SLOT_COUNT;
 }
 
-export const AnatomyVinylChanger: React.FC<AnatomyVinylChangerProps> = ({
+export const AnatomyVinylChanger: React.FC<AnatomyVinylChangerProps> = memo(({
   trackKey,
   isPlaying,
   isStarsTheme = false,
+  compact = false,
   onUnlockAudio,
+  onTogglePlay,
   onSwapSettled,
+  ariaLabel,
 }) => {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const onSwapSettledRef = useRef(onSwapSettled);
@@ -94,153 +118,238 @@ export const AnatomyVinylChanger: React.FC<AnatomyVinylChangerProps> = ({
     sim.trackProgress = 0;
   }, [trackKey]);
 
-  // Mount Anatomy 3D engine once & run single time-based rAF loop
+  // Mount Anatomy 3D engine asynchronously (code-split runtime.js + fetched 398 KB jukebox-mech.json)
+  // and switch steady-state 45 RPM vinyl rotation onto GPU compositor CSS Web Animation (0 JS CPU/frame!)
   useEffect(() => {
     const host = hostRef.current;
     if (!host) return;
+    let cancelled = false;
+    let cleanupFn: (() => void) | null = null;
 
-    const stage = document.createElement('div');
-    stage.className = 'iso jukebox-mech iso-stage iso-turn';
-    stage.dataset.theme = 'dark';
-    stage.dataset.brand = isStarsTheme ? 'stars' : 'holo';
-    stage.dataset.carrying = 'false';
-    stage.dataset.platterLoaded = 'true';
-    stage.dataset.emptySlot = String(simRef.current.activeSlot);
-    stage.setAttribute('role', 'img');
-    stage.setAttribute('aria-label', 'Mechanical 45 RPM vinyl record changer and turntable');
+    loadJukeboxMechanism()
+      .then(({ asset: jukeboxAsset, TURN }) => {
+        if (cancelled || !hostRef.current) return;
 
-    const { layers, turn } = jukeboxAsset as {
-      layers: { back: string; rack: string; mech: string; front: string };
-      turn: Record<string, unknown>;
-    };
-    stage.innerHTML = `${layers.back}${layers.rack}${layers.mech}${layers.front}`;
-    host.replaceChildren(stage);
+        const stage = document.createElement('div');
+        stage.className = 'iso jukebox-mech iso-stage iso-turn';
+        stage.dataset.theme = 'dark';
+        stage.dataset.brand = isStarsTheme ? 'stars' : 'holo';
+        stage.dataset.carrying = 'false';
+        stage.dataset.platterLoaded = 'true';
+        stage.dataset.emptySlot = String(simRef.current.activeSlot);
+        stage.setAttribute('role', 'img');
+        stage.setAttribute('aria-label', 'Mechanical 45 RPM vinyl record changer and turntable');
 
-    const controller = TURN.mount(stage, turn);
+        const { layers, turn } = jukeboxAsset;
+        stage.innerHTML = `${layers.back}${layers.rack}${layers.mech}${layers.front}`;
+        host.replaceChildren(stage);
 
-    // Guarantee every layered SVG fills 100% of the recessed bay edge-to-edge with zero dark margins!
-    stage.querySelectorAll('svg.iso-svg').forEach((svgEl) => {
-      svgEl.setAttribute('preserveAspectRatio', 'xMidYMid slice');
-    });
+        const controller = TURN.mount(stage, turn);
 
-    let visible = true;
-    const io = new IntersectionObserver(
-      (entries) => {
-        visible = entries[entries.length - 1]?.isIntersecting ?? true;
-      },
-      { rootMargin: '120px 0px' }
-    );
-    io.observe(host);
+        // Guarantee every layered SVG fills 100% of the recessed bay edge-to-edge with zero dark margins!
+        stage.querySelectorAll('svg.iso-svg').forEach((svgEl) => {
+          svgEl.setAttribute('preserveAspectRatio', 'xMidYMid slice');
+        });
 
-    let rafId = 0;
-    let lastTs = 0;
+        const vinylGroup = stage.querySelector('g[data-name="platter.vinyl"]') as SVGGElement | null;
+        let steadyAnim: Animation | null = null;
+        let steadyStartTs = 0;
+        let steadyStartDeg = 0;
+        let lastSweepStr = '';
 
-    const renderFrame = (now: number) => {
-      rafId = requestAnimationFrame(renderFrame);
-      if (!visible || document.hidden) {
-        lastTs = now;
-        return;
-      }
-      const dt = lastTs ? Math.min((now - lastTs) / 1000, 1 / 30) : 1 / 60;
-      lastTs = now;
+        const stopSteadyGpuSpin = (nowTs: number) => {
+          if (!steadyAnim) return;
+          const elapsedS = Math.max(0, (nowTs - steadyStartTs) / 1000);
+          simRef.current.platterDeg = (steadyStartDeg + 216 * elapsedS) % 360;
+          simRef.current.trackProgress = (simRef.current.trackProgress + elapsedS * 0.012) % 1;
+          steadyAnim.cancel();
+          steadyAnim = null;
+          if (vinylGroup) {
+            vinylGroup.style.willChange = '';
+            vinylGroup.style.transform = '';
+          }
+        };
 
-      const sim = simRef.current;
+        const startSteadyGpuSpin = (nowTs: number) => {
+          if (steadyAnim || !vinylGroup || typeof vinylGroup.animate !== 'function') return false;
+          try {
+            const box = vinylGroup.getBBox();
+            if (!box.width || !box.height) return false;
+            const cx = (box.x + box.width / 2).toFixed(2);
+            const cy = (box.y + box.height / 2).toFixed(2);
+            vinylGroup.style.transformOrigin = `${cx}px ${cy}px`;
+            vinylGroup.style.willChange = 'transform';
+            steadyStartTs = nowTs;
+            steadyStartDeg = simRef.current.platterDeg;
+            // 216 deg/s = 1666.667 ms per full 360° revolution — 100% compositor-thread GPU spin!
+            steadyAnim = vinylGroup.animate(
+              [{ transform: 'rotate(0deg)' }, { transform: 'rotate(360deg)' }],
+              { duration: (360 / 216) * 1000, iterations: Infinity, easing: 'linear' }
+            );
+            return true;
+          } catch {
+            return false;
+          }
+        };
 
-      // Advance 7-stage swap choreography if active
-      let swapping = sim.swapTime >= 0;
-      let justSettled = false;
-      if (swapping) {
-        sim.swapTime += dt;
-        if (sim.swapTime >= SWAP_DURATION) {
-          sim.swapTime = -1;
-          swapping = false;
-          justSettled = true;
-          // Tonearm has JUST landed cleanly on the groove at the end of Stage 7 (ENGAGE, 0 deg) —
-          // keep tonearmEngage = 1 & trackProgress = 0 for exact 0.000° C0+C1 continuity!
-          sim.tonearmEngage = 1;
-          sim.trackProgress = 0;
-        }
-      }
+        let visible = true;
+        const io = new IntersectionObserver(
+          (entries) => {
+            visible = entries[entries.length - 1]?.isIntersecting ?? true;
+            if (!visible && steadyAnim) steadyAnim.pause();
+            else if (visible && steadyAnim && steadyAnim.playState === 'paused') steadyAnim.play();
+          },
+          { rootMargin: '120px 0px' }
+        );
+        io.observe(host);
 
-      // Smooth turntable 45 RPM motor inertia (spin up seamlessly during Stage 7 ENGAGE >= 2.02s!)
-      const inEngage = swapping && sim.swapTime >= 2.02;
-      const targetRpm = (!swapping && sim.isPlaying) || inEngage ? 45 : 0;
-      const tauRpm = targetRpm > sim.rpm ? 0.32 : 0.24;
-      sim.rpm += (targetRpm - sim.rpm) * (1 - Math.exp(-dt / tauRpm));
-      if (Math.abs(sim.rpm - targetRpm) < 0.05) sim.rpm = targetRpm;
+        let rafId = 0;
+        let lastTs = 0;
+        let settledIdle = false;
 
-      // Advance platter angle smoothly (45 RPM -> 216 deg/s for crisp readable vinyl label spin)
-      sim.platterDeg = (sim.platterDeg + (sim.rpm / 45) * 216 * dt) % 360;
+        const renderFrame = (now: number) => {
+          rafId = requestAnimationFrame(renderFrame);
+          if (!visible || document.hidden) {
+            lastTs = now;
+            return;
+          }
+          const dt = lastTs ? Math.min((now - lastTs) / 1000, 1 / 30) : 1 / 60;
+          lastTs = now;
 
-      // Keep tonearmEngage continuously synced across swap stages -> ZERO bounce when swapTime ends!
-      if (swapping) {
-        sim.tonearmEngage = inEngage
-          ? Math.min(1, (sim.swapTime - 2.02) / (SWAP_DURATION - 2.02))
-          : 0;
-      } else {
-        const targetEngage = sim.isPlaying ? 1 : 0;
-        sim.tonearmEngage += (targetEngage - sim.tonearmEngage) * (1 - Math.exp(-dt / 0.22));
-        if (Math.abs(sim.tonearmEngage - targetEngage) < 0.002) sim.tonearmEngage = targetEngage;
-      }
+          const sim = simRef.current;
 
-      if (!swapping && sim.isPlaying) {
-        sim.trackProgress = (sim.trackProgress + dt * 0.012) % 1;
-      }
+          // Advance 7-stage swap choreography if active
+          let swapping = sim.swapTime >= 0;
+          let justSettled = false;
+          if (swapping) {
+            stopSteadyGpuSpin(now);
+            settledIdle = false;
+            sim.swapTime += dt;
+            if (sim.swapTime >= SWAP_DURATION) {
+              sim.swapTime = -1;
+              swapping = false;
+              justSettled = true;
+              sim.tonearmEngage = 1;
+              sim.trackProgress = 0;
+            }
+          }
 
-      // While platter is empty during SEEK, zero its angle so carryDisc (0 deg) lands seamlessly onto platter.vinyl!
-      if (swapping && sim.swapTime >= 1.04 && sim.swapTime < 1.56) {
-        sim.platterDeg = 0;
-      }
+          const inEngage = swapping && sim.swapTime >= 2.02;
+          const targetRpm = (!swapping && sim.isPlaying) || inEngage ? 45 : 0;
+          const targetEngage = swapping ? (inEngage ? 1 : 0) : sim.isPlaying ? 1 : 0;
 
-      const result = evaluateMechanism({
-        platterDeg: sim.platterDeg,
-        playing: sim.isPlaying,
-        tonearmEngage: sim.tonearmEngage,
-        activeSlot: sim.activeSlot,
-        prevSlot: sim.prevSlot,
-        swapTime: sim.swapTime,
-        trackProgress: sim.trackProgress,
-        swapStartEngage: sim.swapStartEngage,
-        swapStartTrackProgress: sim.swapStartTrackProgress,
-      });
+          // Fast path A: paused & settled -> 0 DOM/SVG work
+          if (
+            !swapping &&
+            !justSettled &&
+            targetRpm === 0 &&
+            sim.rpm === 0 &&
+            Math.abs(sim.tonearmEngage - targetEngage) < 0.002
+          ) {
+            stopSteadyGpuSpin(now);
+            if (settledIdle) return;
+            settledIdle = true;
+          } else {
+            settledIdle = false;
+          }
 
-      // Apply exact 3D pose FIRST before toggling visibility flags -> ZERO 1-frame ghost-position flash!
-      controller.set(result.pose);
+          // Fast path B: steady-state 45 RPM spin -> hand off rotation to GPU compositor Web Animation (0 JS/frame!)
+          if (
+            !swapping &&
+            !justSettled &&
+            targetRpm === 45 &&
+            sim.rpm === 45 &&
+            Math.abs(sim.tonearmEngage - 1) < 0.002
+          ) {
+            if (steadyAnim || startSteadyGpuSpin(now)) {
+              return;
+            }
+          } else if (steadyAnim) {
+            stopSteadyGpuSpin(now);
+          }
 
-      const carryStr = result.carrying ? 'true' : 'false';
-      if (stage.dataset.carrying !== carryStr) stage.dataset.carrying = carryStr;
-      const loadedStr = result.platterLoaded ? 'true' : 'false';
-      if (stage.dataset.platterLoaded !== loadedStr) stage.dataset.platterLoaded = loadedStr;
-      const emptyStr = String(result.emptyRackSlot);
-      if (stage.dataset.emptySlot !== emptyStr) stage.dataset.emptySlot = emptyStr;
-      if (stage.dataset.phase !== result.phase) stage.dataset.phase = result.phase;
-      if (typeof result.pose.tonearmSweep === 'number') {
-        stage.dataset.tonearmSweep = result.pose.tonearmSweep.toFixed(2);
-      }
+          const tauRpm = targetRpm > sim.rpm ? 0.32 : 0.24;
+          sim.rpm += (targetRpm - sim.rpm) * (1 - Math.exp(-dt / tauRpm));
+          if (Math.abs(sim.rpm - targetRpm) < 0.05) sim.rpm = targetRpm;
 
-      // Notify parent the EXACT millisecond the vinyl is seated & tonearm stylus touches the groove!
-      // Ensures audio, upper LED spectrum, and dual neon arch VU columns ignite ONLY AFTER needle touchdown!
-      if (justSettled) {
-        onSwapSettledRef.current?.();
-      }
-    };
+          sim.platterDeg = (sim.platterDeg + (sim.rpm / 45) * 216 * dt) % 360;
 
-    const initEval = evaluateMechanism({
-      platterDeg: simRef.current.platterDeg,
-      playing: simRef.current.isPlaying,
-      tonearmEngage: simRef.current.tonearmEngage,
-      activeSlot: simRef.current.activeSlot,
-      prevSlot: simRef.current.prevSlot,
-      swapTime: -1,
-    });
-    controller.set(initEval.pose);
-    rafId = requestAnimationFrame(renderFrame);
+          if (swapping) {
+            sim.tonearmEngage = inEngage
+              ? Math.min(1, (sim.swapTime - 2.02) / (SWAP_DURATION - 2.02))
+              : 0;
+          } else {
+            sim.tonearmEngage += (targetEngage - sim.tonearmEngage) * (1 - Math.exp(-dt / 0.22));
+            if (Math.abs(sim.tonearmEngage - targetEngage) < 0.002) sim.tonearmEngage = targetEngage;
+          }
+
+          if (!swapping && sim.isPlaying) {
+            sim.trackProgress = (sim.trackProgress + dt * 0.012) % 1;
+          }
+
+          if (swapping && sim.swapTime >= 1.04 && sim.swapTime < 1.56) {
+            sim.platterDeg = 0;
+          }
+
+          const result = evaluateMechanism({
+            platterDeg: sim.platterDeg,
+            playing: sim.isPlaying,
+            tonearmEngage: sim.tonearmEngage,
+            activeSlot: sim.activeSlot,
+            prevSlot: sim.prevSlot,
+            swapTime: sim.swapTime,
+            trackProgress: sim.trackProgress,
+            swapStartEngage: sim.swapStartEngage,
+            swapStartTrackProgress: sim.swapStartTrackProgress,
+          });
+
+          // Skip expensive 4-layer 39-part pairwise 3D depth-sorting when not swapping!
+          controller.set(result.pose, { skipOrder: !swapping });
+
+          const carryStr = result.carrying ? 'true' : 'false';
+          if (stage.dataset.carrying !== carryStr) stage.dataset.carrying = carryStr;
+          const loadedStr = result.platterLoaded ? 'true' : 'false';
+          if (stage.dataset.platterLoaded !== loadedStr) stage.dataset.platterLoaded = loadedStr;
+          const emptyStr = String(result.emptyRackSlot);
+          if (stage.dataset.emptySlot !== emptyStr) stage.dataset.emptySlot = emptyStr;
+          if (stage.dataset.phase !== result.phase) stage.dataset.phase = result.phase;
+          if (typeof result.pose.tonearmSweep === 'number') {
+            const sweepStr = result.pose.tonearmSweep.toFixed(2);
+            if (lastSweepStr !== sweepStr) {
+              lastSweepStr = sweepStr;
+              stage.dataset.tonearmSweep = sweepStr;
+            }
+          }
+
+          if (justSettled) {
+            onSwapSettledRef.current?.();
+          }
+        };
+
+        const initEval = evaluateMechanism({
+          platterDeg: simRef.current.platterDeg,
+          playing: simRef.current.isPlaying,
+          tonearmEngage: simRef.current.tonearmEngage,
+          activeSlot: simRef.current.activeSlot,
+          prevSlot: simRef.current.prevSlot,
+          swapTime: -1,
+        });
+        controller.set(initEval.pose);
+        rafId = requestAnimationFrame(renderFrame);
+
+        cleanupFn = () => {
+          cancelAnimationFrame(rafId);
+          stopSteadyGpuSpin(performance.now());
+          io.disconnect();
+          controller.destroy();
+          stage.remove();
+        };
+      })
+      .catch(() => {});
 
     return () => {
-      cancelAnimationFrame(rafId);
-      io.disconnect();
-      controller.destroy();
-      stage.remove();
+      cancelled = true;
+      cleanupFn?.();
     };
   }, []);
 
@@ -252,11 +361,40 @@ export const AnatomyVinylChanger: React.FC<AnatomyVinylChangerProps> = ({
     }
   }, [isStarsTheme]);
 
+  const handleChamberClick = () => {
+    if (onUnlockAudio) {
+      onUnlockAudio();
+      return;
+    }
+    if (onTogglePlay) {
+      onTogglePlay();
+    }
+  };
+
+  const clickable = Boolean(onUnlockAudio || onTogglePlay);
+
   return (
-    /* Full-Bleed Recessed Machined Glass Cutaway Chamber — 100% edge-to-edge, ZERO overlay text boxes! */
+    /* Full-Bleed Recessed Machined Glass Cutaway Chamber — Click platter directly to play/pause! */
     <div
-      onClick={onUnlockAudio}
-      className="relative w-full h-[235px] sm:h-[260px] lg:h-full rounded-[10px] overflow-hidden select-none touch-pan-y flex flex-col border-2 border-[#394657]"
+      onClick={clickable ? handleChamberClick : undefined}
+      role={clickable ? 'button' : undefined}
+      tabIndex={clickable ? 0 : undefined}
+      aria-label={ariaLabel || 'Mechanical 45 RPM vinyl record changer'}
+      onKeyDown={
+        clickable
+          ? (e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                handleChamberClick();
+              }
+            }
+          : undefined
+      }
+      className={`relative w-full ${
+        compact ? 'h-[138px] sm:h-[158px] lg:h-full' : 'h-[235px] sm:h-[260px] lg:h-full'
+      } rounded-[10px] overflow-hidden select-none touch-pan-y flex flex-col border-2 border-[#394657] ${
+        clickable ? 'cursor-pointer group' : ''
+      }`}
       style={{
         background: '#1b2636',
         boxShadow:
@@ -295,8 +433,10 @@ export const AnatomyVinylChanger: React.FC<AnatomyVinylChangerProps> = ({
         }}
       />
 
+      {/* Pure unobstructed glass showcase chamber — zero top-left badges or backdrop-blur overlays */}
+
       {/* Full-bleed 100% wall-to-wall Front-Elevation Anatomy 3D Chamber */}
       <div ref={hostRef} className="relative z-[5] flex-1 w-full h-full" />
     </div>
   );
-};
+});

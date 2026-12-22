@@ -157,7 +157,7 @@ export class YouTubeAudioEngine {
   private autoplayWatchdog: number | null = null;
   private activeClipDuration: number | null = null;
   private unlocked = false;
-  private volume = 80;
+  private volume = 60;
   private callbacks: YouTubeEngineCallbacks = {};
   private mountId: string;
   private destroyed = false;

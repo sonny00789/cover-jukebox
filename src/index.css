@@ -131,6 +131,7 @@
 
 /* Concept 1 ONE SINGLE CONTINUOUS CNC BRUSHED-ALUMINUM JUKEBOX CABINET BODY */
 .unified-aluminum-cabinet {
+  contain: layout style;
   background:
     repeating-linear-gradient(
       0deg,
@@ -878,3 +879,160 @@
   background: rgba(39, 199, 255, 0.55);
   border-radius: 999px;
 }
+
+/* ==================== MODERN DIGITAL HI-FI PLAYER DECK (B-VERSION: MATCHED TO .ai-glass-monitor SPECTRUM STYLE!) ==================== */
+/* Mirrors BeatSpectrumMonitor's brushed-silver 1.5px bezel + deep midnight-navy glass + inner cyan rim glow. ZERO backdrop-blur! */
+.digital-faceplate {
+  position: relative;
+  border-radius: 9px;
+  background: linear-gradient(
+    165deg,
+    rgba(16, 30, 52, 0.95) 0%,
+    rgba(6, 14, 26, 0.98) 65%,
+    rgba(10, 22, 40, 0.96) 100%
+  );
+  border: 1.5px solid #96a5b8;
+  box-shadow:
+    inset 0 1px 1.5px rgba(255, 255, 255, 0.36),
+    inset 0 0 18px rgba(39, 199, 255, 0.18),
+    0 6px 16px rgba(0, 0, 0, 0.72),
+    0 0 0 1px rgba(15, 23, 42, 0.85);
+  color: #e2e8f0;
+}
+
+.digital-divider {
+  height: 1px;
+  width: 100%;
+  background: linear-gradient(
+    90deg,
+    rgba(56, 226, 255, 0.06) 0%,
+    rgba(56, 226, 255, 0.28) 50%,
+    rgba(99, 102, 241, 0.1) 100%
+  );
+  flex-shrink: 0;
+}
+
+.digital-well {
+  background: rgba(2, 8, 20, 0.68);
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  box-shadow:
+    inset 0 2px 6px rgba(0, 0, 0, 0.78),
+    0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+.digital-seg-tray {
+  background: rgba(2, 7, 18, 0.78);
+  border: 1px solid rgba(56, 189, 248, 0.24);
+  box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.85);
+  padding: 2px;
+  border-radius: 6px;
+}
+
+.digital-seg-btn {
+  border-radius: 4px;
+  color: #94a3b8;
+  border: 1px solid transparent;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.digital-seg-btn:hover:not(:disabled) {
+  color: #f1f5f9;
+  background: rgba(56, 189, 248, 0.12);
+}
+
+.digital-seg-btn-active {
+  background: linear-gradient(180deg, #1b4066 0%, #102946 100%);
+  color: #84f0ff;
+  border: 1px solid rgba(56, 226, 255, 0.62);
+  box-shadow:
+    0 0 10px rgba(39, 199, 255, 0.26),
+    inset 0 1px 0 rgba(255, 255, 255, 0.2);
+}
+
+.digital-seg-btn-indigo-active {
+  background: linear-gradient(180deg, #312e81 0%, #1e1b4b 100%);
+  color: #c7d2fe;
+  border: 1px solid rgba(129, 140, 248, 0.68);
+  box-shadow:
+    0 0 10px rgba(99, 102, 241, 0.32),
+    inset 0 1px 0 rgba(255, 255, 255, 0.2);
+}
+
+.digital-primary-btn {
+  background: linear-gradient(180deg, #3ee4ff 0%, #18b5e8 52%, #1d75d8 100%);
+  color: #031222;
+  border: 1px solid rgba(206, 246, 255, 0.86);
+  box-shadow:
+    0 0 18px rgba(39, 199, 255, 0.38),
+    inset 0 1px 0 rgba(255, 255, 255, 0.78),
+    inset 0 -2px 3px rgba(3, 37, 65, 0.35);
+  transition: transform 110ms ease, filter 140ms ease, box-shadow 140ms ease;
+}
+
+.digital-primary-btn:hover:not(:disabled) {
+  filter: brightness(1.07);
+  box-shadow:
+    0 0 24px rgba(56, 226, 255, 0.56),
+    inset 0 1px 0 rgba(255, 255, 255, 0.88);
+}
+
+.digital-primary-btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.digital-secondary-btn {
+  background: linear-gradient(180deg, rgba(22, 36, 58, 0.92) 0%, rgba(12, 22, 39, 0.96) 100%);
+  color: #d6e4f2;
+  border: 1px solid rgba(125, 211, 252, 0.26);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.digital-secondary-btn:hover:not(:disabled) {
+  color: #ffffff;
+  border-color: rgba(56, 226, 255, 0.58);
+  background: linear-gradient(180deg, rgba(28, 47, 76, 0.95) 0%, rgba(16, 30, 52, 0.98) 100%);
+}
+
+.digital-option-idle {
+  background: linear-gradient(180deg, rgba(13, 25, 45, 0.88) 0%, rgba(7, 15, 29, 0.95) 100%);
+  color: #f1f5f9;
+  border: 1px solid rgba(56, 189, 248, 0.26);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09);
+  transition: transform 110ms ease, border-color 140ms ease, background-color 140ms ease, box-shadow 140ms ease;
+}
+
+.digital-option-idle:hover:not(:disabled) {
+  border-color: rgba(56, 226, 255, 0.72);
+  background: linear-gradient(180deg, rgba(20, 39, 68, 0.92) 0%, rgba(11, 23, 44, 0.96) 100%);
+  box-shadow: 0 0 14px rgba(39, 199, 255, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+
+.digital-option-idle:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.digital-option-correct {
+  background: linear-gradient(180deg, #0b3b30 0%, #072821 100%);
+  color: #ecfdf5;
+  border: 1.5px solid #34d399;
+  box-shadow: 0 0 16px rgba(16, 185, 129, 0.38), inset 0 1px 0 rgba(167, 243, 208, 0.3);
+}
+
+.digital-option-wrong {
+  background: linear-gradient(180deg, #431425 0%, #2c0c18 100%);
+  color: #fff1f2;
+  border: 1.5px solid #fb7185;
+  box-shadow: 0 0 16px rgba(244, 63, 94, 0.36), inset 0 1px 0 rgba(254, 205, 211, 0.28);
+}
+
+.digital-option-dim {
+  background: rgba(6, 12, 24, 0.75);
+  color: #64748b;
+  border: 1px solid rgba(71, 85, 105, 0.24);
+  opacity: 0.68;
+}
+
+/* ==================== DETACH OVERLAY CLEANUP ==================== */
+/* Perforated B->A fascia physics are driven by GPU Web Animations API in AudioReactiveArch.tsx
+   (zero React remounts, zero scale/cover zoom, exact 96% 4% top-right hinge pivot). */

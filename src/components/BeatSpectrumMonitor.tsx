@@ -7,7 +7,7 @@
  * never detaches when catalog loads or switches between Quiz guessing (mystery) and revealed tracks.
  */
 
-import React, { useEffect, useRef } from 'react';
+import React, { memo, useEffect, useRef } from 'react';
 import { ExternalLink } from 'lucide-react';
 import type { CoverSong } from '../types';
 
@@ -20,7 +20,7 @@ interface BeatSpectrumMonitorProps {
 const BAND_COUNT = 28;
 const SEGMENTS = 10;
 
-export const BeatSpectrumMonitor: React.FC<BeatSpectrumMonitorProps> = ({
+export const BeatSpectrumMonitor: React.FC<BeatSpectrumMonitorProps> = memo(({
   song,
   isPlaying,
   youtubeLabel,
@@ -39,13 +39,13 @@ export const BeatSpectrumMonitor: React.FC<BeatSpectrumMonitorProps> = ({
 
     let w = box.clientWidth || 320;
     let h = box.clientHeight || 34;
-    let dpr = Math.min(window.devicePixelRatio || 1, 2);
+    let dpr = Math.min(window.devicePixelRatio || 1, 1.25);
 
     const resize = () => {
       if (!box || !canvas) return;
       const nextW = Math.max(100, box.clientWidth || 320);
       const nextH = Math.max(24, box.clientHeight || 34);
-      const nextDpr = Math.min(window.devicePixelRatio || 1, 2);
+      const nextDpr = Math.min(window.devicePixelRatio || 1, 1.25);
       const pxW = Math.round(nextW * nextDpr);
       const pxH = Math.round(nextH * nextDpr);
       if (pxW === canvas.width && pxH === canvas.height && nextW === w && nextH === h && nextDpr === dpr) return;
@@ -63,9 +63,25 @@ export const BeatSpectrumMonitor: React.FC<BeatSpectrumMonitorProps> = ({
     const peaks = new Float32Array(BAND_COUNT).fill(0.28);
     let rafId = 0;
     let lastTs = performance.now();
+    let lastPaintTs = 0;
+    let scrollingUntil = 0;
+
+    const onScroll = () => {
+      scrollingUntil = performance.now() + 120;
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('wheel', onScroll, { passive: true });
 
     const draw = (now: number) => {
       rafId = requestAnimationFrame(draw);
+      if (document.hidden || now < scrollingUntil) {
+        lastTs = now;
+        return;
+      }
+      // Smooth 30fps equalizer with ZERO ctx.shadowBlur (<0.3ms/frame -> zero audio or detach contention!)
+      const minInterval = playingRef.current ? 33 : 72;
+      if (now - lastPaintTs < minInterval) return;
+      lastPaintTs = now;
       const dt = Math.min((now - lastTs) / 1000, 0.05);
       lastTs = now;
 
@@ -139,23 +155,12 @@ export const BeatSpectrumMonitor: React.FC<BeatSpectrumMonitorProps> = ({
             ctx.fillStyle = isPeak
               ? '#ffffff'
               : topRatio > 0.75
-                ? `rgb(${Math.min(255, rBase + 110)}, ${Math.min(255, gBase + 75)}, 255)`
+                ? `rgb(${Math.min(255, rBase + 115)}, ${Math.min(255, gBase + 80)}, 255)`
                 : `rgb(${rBase}, ${gBase}, ${bBase})`;
-            if (isPeak || (playing && s === litSegs - 1)) {
-              ctx.shadowColor = `rgba(${rBase}, ${gBase}, 255, 0.95)`;
-              ctx.shadowBlur = isPeak ? 8 : 5;
-            } else {
-              ctx.shadowBlur = 0;
-            }
-            ctx.beginPath();
-            ctx.roundRect(x, y, colW, segH, 0.9);
-            ctx.fill();
+            ctx.fillRect(x, y, colW, segH);
           } else {
-            ctx.shadowBlur = 0;
             ctx.fillStyle = `rgba(${rBase}, ${gBase}, 255, 0.16)`;
-            ctx.beginPath();
-            ctx.roundRect(x, y, colW, segH, 0.9);
-            ctx.fill();
+            ctx.fillRect(x, y, colW, segH);
           }
         }
       }
@@ -166,6 +171,8 @@ export const BeatSpectrumMonitor: React.FC<BeatSpectrumMonitorProps> = ({
     return () => {
       cancelAnimationFrame(rafId);
       ro.disconnect();
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('wheel', onScroll);
     };
   }, []);
 
@@ -217,4 +224,4 @@ export const BeatSpectrumMonitor: React.FC<BeatSpectrumMonitorProps> = ({
       </div>
     </div>
   );
-};
+});

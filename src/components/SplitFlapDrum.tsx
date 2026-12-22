@@ -14,6 +14,7 @@
 
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { CoverSong } from '../types';
+import { localizeDisplayTalent, type UiLang } from '../i18n';
 
 const FACET_COUNT = 6;
 const STEP_DEG = 360 / FACET_COUNT; // 60 deg per facet
@@ -617,6 +618,7 @@ interface MechanicalQuizOptionDrumProps {
   isSwapping: boolean;
   originalBadge: string;
   coverBadge: string;
+  uiLang: UiLang;
   onSelect: () => void;
 }
 
@@ -631,6 +633,7 @@ export const MechanicalQuizOptionDrum: React.FC<MechanicalQuizOptionDrumProps> =
   isSwapping,
   originalBadge,
   coverBadge,
+  uiLang,
   onSelect,
 }) => {
   const { ref: viewportRef, height } = useElementHeight<HTMLDivElement>(48);
@@ -768,7 +771,7 @@ export const MechanicalQuizOptionDrum: React.FC<MechanicalQuizOptionDrumProps> =
                       )}
                     </div>
                     <div className="text-[10px] font-bold opacity-80 truncate leading-tight mt-[1px]">
-                      {song.emoji} {song.displayTalent || song.talent} ·{' '}
+                      {song.emoji} {localizeDisplayTalent(song.displayTalent || song.talent, uiLang)} ({song.year}) ·{' '}
                       {song.type === 'original' ? originalBadge : coverBadge}
                     </div>
                   </div>

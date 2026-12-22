@@ -9,7 +9,9 @@
  *  - PrecisionRotaryKnob    : Fixed-light 36-tooth knurled gunmetal drum + champagne chamfer + orbiting pointer
  */
 
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { Volume2, VolumeX } from 'lucide-react';
 
 /* ---------- 1. Sculpted 3D Beveled Hex-Nut Mirror-Chrome Bat Toggle Switches (Solo / Party) ---------- */
 interface VerticalTogglePairProps {
@@ -348,6 +350,125 @@ export const AnatomyVolumeFader: React.FC<AnatomyVolumeFaderProps> = ({
   );
 };
 
+/* ---------- 2C. Concept 1 Large Sculpted Studio-Lit Standby Master Volume Fader (0–100%, default 60%) ---------- */
+interface StandbyVolumeFaderProps {
+  value: number; // 0..100
+  isMuted: boolean;
+  label: string;
+  onChange: (val: number) => void;
+  onToggleMute: () => void;
+}
+
+export const StandbyVolumeFader: React.FC<StandbyVolumeFaderProps> = ({
+  value,
+  isMuted,
+  label,
+  onChange,
+  onToggleMute,
+}) => {
+  const effective = isMuted ? 0 : Math.max(0, Math.min(100, value));
+  const pct = 6 + (effective / 100) * 88;
+  const presets = [0, 25, 60, 100];
+
+  return (
+    <div className="w-full rounded-[9px] bg-gradient-to-b from-[#0b1322] via-[#101c31] to-[#08101e] border border-slate-600/85 shadow-[inset_0_3px_12px_rgba(0,0,0,0.92),0_1px_0_rgba(255,255,255,0.58)] px-3.5 py-2.5 flex flex-col gap-2">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0">
+          <div className="hw-key-slot shrink-0">
+            <button
+              type="button"
+              onClick={onToggleMute}
+              aria-label={isMuted ? 'Unmute' : 'Mute'}
+              className="hw-key p-1.5 rounded-[5px] cursor-pointer"
+            >
+              {isMuted || effective === 0 ? (
+                <VolumeX className="w-3.5 h-3.5 text-rose-700" />
+              ) : (
+                <Volume2 className="w-3.5 h-3.5 text-[#0369a1]" />
+              )}
+            </button>
+          </div>
+          <span className="text-[11px] font-black tracking-wider text-sky-100 uppercase truncate">
+            {label}
+          </span>
+        </div>
+
+        <div className="flex items-center gap-1.5 shrink-0">
+          <div className="hidden sm:flex items-center gap-1">
+            {presets.map((p) => {
+              const active = !isMuted && Math.abs(value - p) <= 2;
+              return (
+                <button
+                  key={p}
+                  type="button"
+                  onClick={() => onChange(p)}
+                  className={`px-1.5 py-[2px] rounded-[4px] font-mono text-[9.5px] font-black transition cursor-pointer ${
+                    active
+                      ? 'bg-[#27c7ff]/25 text-[#6ee7ff] border border-[#38e2ff]/70'
+                      : 'bg-slate-800/80 text-slate-400 border border-slate-700/80 hover:text-white'
+                  }`}
+                >
+                  {p}%
+                </button>
+              );
+            })}
+          </div>
+          <span className="min-w-[44px] text-right font-mono text-sm font-black text-[#6ee7ff] tabular-nums drop-shadow-[0_0_8px_rgba(56,226,255,0.45)]">
+            {effective}%
+          </span>
+        </div>
+      </div>
+
+      {/* Wide Calibrated Machined Track + Sculpted 3D Brushed-Aluminum Cap */}
+      <div className="relative h-8 flex items-center select-none">
+        {/* 11-tick calibrated studio ruler */}
+        <div className="pointer-events-none absolute inset-x-[6%] top-0 flex justify-between items-end opacity-75">
+          {Array.from({ length: 11 }).map((_, i) => (
+            <span
+              key={i}
+              className={`w-px ${
+                i === 0 || i === 5 || i === 6 || i === 10
+                  ? 'h-[6px] bg-sky-300/80'
+                  : 'h-[3.5px] bg-slate-500/70'
+              }`}
+            />
+          ))}
+        </div>
+
+        {/* Recessed CNC Linear Fader Well */}
+        <div className="w-full h-[10px] mt-[4px] rounded-full p-[1.5px] bg-gradient-to-b from-[#04070e] to-[#2e3d54] shadow-[inset_0_2px_5px_rgba(0,0,0,0.95),0_1px_0_rgba(255,255,255,0.22)]">
+          <div className="w-full h-full rounded-full bg-[#060b14] overflow-hidden">
+            <div
+              style={{ width: `${effective}%` }}
+              className="h-full bg-gradient-to-r from-[#1aa8da] via-[#38e2ff] to-[#8ea4ff] shadow-[0_0_10px_rgba(56,226,255,0.6)] transition-[width] duration-75"
+            />
+          </div>
+        </div>
+
+        {/* Sculpted 3D Brushed-Aluminum Fader Cap with Champagne Index Ridge */}
+        <div
+          style={{ left: `${pct}%` }}
+          className="pointer-events-none absolute top-[5px] -translate-x-1/2 w-[22px] h-[25px] rounded-[4px] bg-gradient-to-b from-[#f8fafc] via-[#c1ccd9] to-[#637286] border border-[#0f172a] shadow-[0_5px_10px_rgba(0,0,0,0.8),inset_0_1.5px_1px_rgba(255,255,255,0.98)] flex flex-col items-center justify-center gap-[2.5px]"
+        >
+          <span className="w-[14px] h-[1px] bg-slate-700/85" />
+          <span className="w-[14px] h-[2.5px] rounded-full bg-gradient-to-r from-[#877452] via-[#efe3c8] to-[#877452] border-[0.4px] border-[#3d3322]" />
+          <span className="w-[14px] h-[1px] bg-slate-700/85" />
+        </div>
+
+        <input
+          type="range"
+          min={0}
+          max={100}
+          value={effective}
+          onChange={(e) => onChange(Number(e.target.value))}
+          aria-label={label}
+          className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+        />
+      </div>
+    </div>
+  );
+};
+
 /* ---------- 3. Sculpted 3D Domed Chrome Collab Push-Button + Pinpoint LED ---------- */
 interface IntegratedCollabButtonProps {
   label: string;
@@ -411,7 +532,7 @@ export const IntegratedCollabButton: React.FC<IntegratedCollabButtonProps> = ({
   </button>
 );
 
-/* ---------- 4. Studio-Lit Fixed-Light 3D 36-Tooth Knurled Metallic Rotary Knob (Zero Rotating Glare!) ---------- */
+/* ---------- 4. Studio-Lit Fixed-Light 3D 36-Tooth Knurled Metallic Rotary Knob + CNC 1-Click Detent Popover ---------- */
 interface PrecisionRotaryKnobProps {
   label: string;
   options: { value: string; label: string; shortLabel?: string }[];
@@ -440,14 +561,73 @@ export const PrecisionRotaryKnob: React.FC<PrecisionRotaryKnobProps> = ({
   const activeDisplay = activeOption?.shortLabel || activeOption?.label || '';
   const isDimmed = dimWhenValue !== undefined && value === dimWhenValue;
 
-  const handleTwist = () => {
-    onChange(options[(idx + 1) % count].value);
+  const [open, setOpen] = useState(false);
+  const anchorRef = useRef<HTMLDivElement | null>(null);
+  const popoverRef = useRef<HTMLDivElement | null>(null);
+  const [coords, setCoords] = useState<{ top: number; left: number; placeBelow: boolean }>({
+    top: 0,
+    left: 0,
+    placeBelow: false,
+  });
+
+  const updatePopoverPosition = () => {
+    const el = anchorRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const estimatedWidth = options.length > 6 ? 276 : Math.min(340, Math.max(210, options.length * 64 + 24));
+    const half = estimatedWidth / 2;
+    const rawCenter = rect.left + rect.width / 2;
+    const clampedCenter = Math.max(half + 10, Math.min(window.innerWidth - half - 10, rawCenter));
+    const placeBelow = rect.top < 150;
+    setCoords({
+      top: placeBelow ? rect.bottom + 8 : rect.top - 8,
+      left: clampedCenter,
+      placeBelow,
+    });
   };
 
+  const toggleOpen = () => {
+    if (!open) {
+      updatePopoverPosition();
+      setOpen(true);
+    } else {
+      setOpen(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (e: PointerEvent) => {
+      const target = e.target as Node | null;
+      if (
+        anchorRef.current?.contains(target) ||
+        popoverRef.current?.contains(target)
+      ) {
+        return;
+      }
+      setOpen(false);
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    const onScrollOrResize = () => updatePopoverPosition();
+    window.addEventListener('pointerdown', onPointerDown, true);
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('resize', onScrollOrResize, { passive: true });
+    window.addEventListener('scroll', onScrollOrResize, { capture: true, passive: true });
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown, true);
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('resize', onScrollOrResize);
+      window.removeEventListener('scroll', onScrollOrResize, { capture: true });
+    };
+  }, [open, options.length]);
+
   const uid = React.useId().replace(/:/g, '');
+  const isDenseList = options.length > 6;
 
   return (
-    <div className="flex flex-col items-center gap-[2.5px] min-w-0">
+    <div ref={anchorRef} className="flex flex-col items-center gap-[2.5px] min-w-0 relative">
       <div className="relative w-[54px] h-[54px] sm:w-[56px] sm:h-[56px] flex items-center justify-center shrink-0">
         {/* Calibrated 13-tick radial detent scale */}
         <svg viewBox="0 0 68 68" className="absolute inset-0 w-full h-full pointer-events-none">
@@ -475,12 +655,17 @@ export const PrecisionRotaryKnob: React.FC<PrecisionRotaryKnobProps> = ({
           })}
         </svg>
 
-        {/* Sculpted Studio-Lit 3D Metallic Knurled Drum (Rotating knurls + FIXED world studio lighting!) */}
+        {/* Sculpted Studio-Lit 3D Metallic Knurled Drum (Click opens CNC 1-Click Detent Dial Popover!) */}
         <button
           type="button"
-          onClick={handleTwist}
+          onClick={toggleOpen}
+          aria-haspopup="listbox"
+          aria-expanded={open}
+          aria-label={`${label}: ${activeOption?.label || ''}`}
           title={`${label}: ${activeOption?.label || ''}`}
-          className="relative w-[42px] h-[42px] sm:w-[44px] sm:h-[44px] rounded-full flex items-center justify-center cursor-pointer active:scale-95 transition-transform duration-100"
+          className={`relative w-[42px] h-[42px] sm:w-[44px] sm:h-[44px] rounded-full flex items-center justify-center cursor-pointer active:scale-95 transition-transform duration-100 ${
+            open ? 'ring-2 ring-[#38e2ff] ring-offset-1 ring-offset-[#101c2e]' : ''
+          }`}
         >
           <svg viewBox="0 0 64 64" className="w-full h-full overflow-visible" aria-hidden="true">
             <defs>
@@ -587,8 +772,17 @@ export const PrecisionRotaryKnob: React.FC<PrecisionRotaryKnobProps> = ({
         <span className="w-[2.5px] h-[2.5px] rounded-full bg-slate-800/80 shadow-[0_0.5px_0_rgba(255,255,255,0.65)] shrink-0" />
       </div>
 
-      {/* Dark Micro-LED Readout + Native Select Overlay */}
-      <div className="relative w-full max-w-[68px] h-[16px] rounded-[3px] bg-[#141e2f] border border-slate-700/90 shadow-[inset_0_1px_3px_rgba(0,0,0,0.88),0_1px_0_rgba(255,255,255,0.48)] flex items-center justify-center overflow-hidden px-1">
+      {/* Dark Micro-LED Readout Button (Opens exact same CNC Click-Dial Popover!) */}
+      <button
+        type="button"
+        onClick={toggleOpen}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-label={`${label}: ${activeOption?.label || ''}`}
+        className={`relative w-full max-w-[68px] h-[17px] rounded-[3px] bg-[#141e2f] border shadow-[inset_0_1px_3px_rgba(0,0,0,0.88),0_1px_0_rgba(255,255,255,0.48)] flex items-center justify-center overflow-hidden px-1 cursor-pointer transition ${
+          open ? 'border-[#38e2ff] shadow-[0_0_8px_rgba(56,226,255,0.45)]' : 'border-slate-700/90 hover:border-sky-400/80'
+        }`}
+      >
         <span
           className={`text-[8.5px] font-bold tracking-tight leading-tight whitespace-nowrap truncate max-w-full ${
             isDimmed ? 'text-slate-400' : 'text-[#8eeaff]'
@@ -596,19 +790,80 @@ export const PrecisionRotaryKnob: React.FC<PrecisionRotaryKnobProps> = ({
         >
           {activeDisplay}
         </span>
-        <select
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          aria-label={label}
-          className="absolute inset-0 opacity-0 cursor-pointer w-full h-full"
-        >
-          {options.map((o) => (
-            <option key={o.value} value={o.value} className="bg-slate-900 text-white">
-              {o.label}
-            </option>
-          ))}
-        </select>
-      </div>
+      </button>
+
+      {/* Concept 2 Dark-Metal CNC Detent Click-Dial Popover (Portaled to body -> ZERO cabinet clipping!) */}
+      {open &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            ref={popoverRef}
+            role="listbox"
+            aria-label={label}
+            style={{
+              position: 'fixed',
+              top: coords.top,
+              left: coords.left,
+              transform: coords.placeBelow ? 'translate(-50%, 0)' : 'translate(-50%, -100%)',
+              zIndex: 80,
+            }}
+            className={`rounded-[10px] bg-gradient-to-b from-[#172338] via-[#0e1727] to-[#080e1a] border border-[#5eeeff]/55 shadow-[0_18px_40px_rgba(0,0,0,0.92),0_0_20px_rgba(39,199,255,0.22),inset_0_1px_0_rgba(255,255,255,0.22)] p-2 ${
+              isDenseList ? 'w-[276px]' : 'max-w-[92vw]'
+            }`}
+          >
+            {/* 4 Micro-Rivets */}
+            <span aria-hidden="true" className="pointer-events-none absolute top-[5px] left-[5px] w-[4px] h-[4px] rounded-full bg-slate-500 border border-slate-950" />
+            <span aria-hidden="true" className="pointer-events-none absolute top-[5px] right-[5px] w-[4px] h-[4px] rounded-full bg-slate-500 border border-slate-950" />
+            <span aria-hidden="true" className="pointer-events-none absolute bottom-[5px] left-[5px] w-[4px] h-[4px] rounded-full bg-slate-500 border border-slate-950" />
+            <span aria-hidden="true" className="pointer-events-none absolute bottom-[5px] right-[5px] w-[4px] h-[4px] rounded-full bg-slate-500 border border-slate-950" />
+
+            <div className="flex items-center justify-between gap-2 px-2 pb-1.5 mb-1.5 border-b border-slate-700/75">
+              <div className="flex items-center gap-1.5">
+                <span className="w-[5px] h-[5px] rounded-full bg-[#38e2ff] shadow-[0_0_6px_#38e2ff]" />
+                <span className="text-[10.5px] font-black tracking-wider text-[#b9f1ff] uppercase">
+                  {label}
+                </span>
+              </div>
+              <span className="text-[9.5px] font-mono text-slate-400">
+                {activeOption?.shortLabel || activeOption?.label}
+              </span>
+            </div>
+
+            <div
+              className={
+                isDenseList
+                  ? 'grid grid-cols-2 gap-1.5 max-h-[210px] overflow-y-auto jb-scroll pr-0.5'
+                  : 'flex flex-wrap items-center justify-center gap-1.5'
+              }
+            >
+              {options.map((o) => {
+                const isSelected = o.value === value;
+                return (
+                  <button
+                    key={o.value}
+                    type="button"
+                    role="option"
+                    aria-selected={isSelected}
+                    onClick={() => {
+                      onChange(o.value);
+                      setOpen(false);
+                    }}
+                    className={`px-2.5 py-1.5 rounded-[6px] text-[11.5px] font-black transition cursor-pointer whitespace-nowrap text-center ${
+                      isDenseList ? 'truncate text-left' : ''
+                    } ${
+                      isSelected
+                        ? 'bg-gradient-to-b from-[#5ce6ff] to-[#1aa8e0] text-[#051829] border border-white/80 shadow-[0_0_12px_rgba(56,226,255,0.6),inset_0_1px_0_rgba(255,255,255,0.9)]'
+                        : 'bg-gradient-to-b from-[#1e2c42] to-[#131d2e] text-slate-100 border border-slate-600/80 hover:border-sky-400/80 hover:text-white'
+                    }`}
+                  >
+                    {o.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 };

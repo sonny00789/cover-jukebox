@@ -3216,7 +3216,7 @@ function t3Mount(stage, data, { onHold = null, onFrame = null, follow = null, pa
   };
   let lastUnit = unit;
   let moved = 0;
-  const render = () => {
+  const render = (skipOrder = false) => {
     const t0 = performance.now();
     writes = 0;
     moved = 0;
@@ -3236,34 +3236,36 @@ function t3Mount(stage, data, { onHold = null, onFrame = null, follow = null, pa
     lastPoses = poses;
     lastUnit = unit;
     const orderStats = { forced: 0, refined: 0, unseparated: 0, edges: 0 };
-    scene.layers.forEach((layer, index) => {
-      const previous = orders[index];
-      const order = t3Order(layer, frames, cams, previous, orderStats, scene);
-      let same = true;
-      for (let j = 0; j < order.length; j++)
-        if (order[j] !== previous[j]) {
-          same = false;
-          break;
+    if (!skipOrder || fresh) {
+      scene.layers.forEach((layer, index) => {
+        const previous = orders[index];
+        const order = t3Order(layer, frames, cams, previous, orderStats, scene);
+        let same = true;
+        for (let j = 0; j < order.length; j++)
+          if (order[j] !== previous[j]) {
+            same = false;
+            break;
+          }
+        if (same) return;
+        const container = containers.get(layer.name);
+        const position = new Map();
+        previous.forEach((global, at) => position.set(global, at));
+        const keep = t3Keep(Array.from(order, (global) => position.get(global)));
+        let after = null;
+        const shifted = [];
+        for (let j = order.length - 1; j >= 0; j--) {
+          const node = nodes[order[j]];
+          if (!keep[j] && node && container) {
+            container.insertBefore(node, after);
+            moved++;
+            shifted.push(scene.runs[order[j]].name);
+          }
+          if (node) after = node;
         }
-      if (same) return;
-      const container = containers.get(layer.name);
-      const position = new Map();
-      previous.forEach((global, at) => position.set(global, at));
-      const keep = t3Keep(Array.from(order, (global) => position.get(global)));
-      let after = null;
-      const shifted = [];
-      for (let j = order.length - 1; j >= 0; j--) {
-        const node = nodes[order[j]];
-        if (!keep[j] && node && container) {
-          container.insertBefore(node, after);
-          moved++;
-          shifted.push(scene.runs[order[j]].name);
-        }
-        if (node) after = node;
-      }
-      orders[index] = order;
-      if (shifted.length) changes.push({ layer: layer.name, moved: shifted });
-    });
+        orders[index] = order;
+        if (shifted.length) changes.push({ layer: layer.name, moved: shifted });
+      });
+    }
     stats.ms = performance.now() - t0;
     stats.writes = writes;
     stats.moved = moved;
@@ -3289,7 +3291,7 @@ function t3Mount(stage, data, { onHold = null, onFrame = null, follow = null, pa
       if (g) values[g.name] = next;
     } else if (next) for (const [name, value] of Object.entries(next)) values[name] = value;
     if (follow) Object.assign(values, follow({ ...values }));
-    return render();
+    return render(Boolean(options && options.skipOrder));
   };
   let unwrap = new Map();
   const angleAt = (clientX, clientY, z = 0, groupName) => {

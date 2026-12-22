@@ -7,6 +7,136 @@ export const UI_LANGS: { code: UiLang; label: string }[] = [
   { code: 'ID', label: 'ID' },
 ];
 
+export const UI_LANG_HTML_CODES: Record<UiLang, string> = {
+  ZH: 'zh-Hant',
+  EN: 'en',
+  JP: 'ja',
+  ID: 'id',
+};
+
+export function parseUiLangTag(raw: string | null | undefined): UiLang | null {
+  if (!raw) return null;
+  const norm = raw.trim().toLowerCase().replace(/_/g, '-');
+  if (!norm) return null;
+  if (norm === 'zh' || norm.startsWith('zh-')) return 'ZH';
+  if (norm === 'ja' || norm === 'jp' || norm.startsWith('ja-') || norm.startsWith('jp-')) return 'JP';
+  if (norm === 'id' || norm === 'in' || norm.startsWith('id-') || norm.startsWith('in-')) return 'ID';
+  if (norm === 'en' || norm.startsWith('en-')) {
+    if (norm.endsWith('-tw') || norm.endsWith('-hk') || norm.endsWith('-mo')) return 'ZH';
+    if (norm.endsWith('-jp')) return 'JP';
+    if (norm.endsWith('-id')) return 'ID';
+    return 'EN';
+  }
+  return null;
+}
+
+export function mapCountryToUiLang(country: string | null | undefined): UiLang | null {
+  if (!country) return null;
+  const cc = country.trim().toUpperCase();
+  if (!cc || cc === 'XX' || cc === 'T1') return null;
+  if (cc === 'JP') return 'JP';
+  if (cc === 'ID') return 'ID';
+  if (cc === 'TW' || cc === 'HK' || cc === 'MO' || cc === 'CN') return 'ZH';
+  return 'EN';
+}
+
+function mapTimezoneToUiLang(tz: string | null | undefined): UiLang | null {
+  if (!tz) return null;
+  const norm = tz.trim();
+  if (norm === 'Asia/Tokyo') return 'JP';
+  if (
+    norm === 'Asia/Jakarta' ||
+    norm === 'Asia/Makassar' ||
+    norm === 'Asia/Jayapura' ||
+    norm === 'Asia/Pontianak'
+  ) {
+    return 'ID';
+  }
+  if (
+    norm === 'Asia/Taipei' ||
+    norm === 'Asia/Hong_Kong' ||
+    norm === 'Asia/Macau' ||
+    norm === 'Asia/Shanghai' ||
+    norm === 'Asia/Chongqing'
+  ) {
+    return 'ZH';
+  }
+  return null;
+}
+
+export interface DetectedLangResult {
+  lang: UiLang;
+  /** True when explicitly chosen by URL ?lang=, manual saved choice, or non-English browser locale (zh/ja/id). */
+  isExplicit: boolean;
+}
+
+/**
+ * Multi-signal automatic UI language detection (0ms synchronous before first paint):
+ *  1. URL query `?lang=zh|en|jp|ja|id`
+ *  2. Explicit manual choice saved in localStorage (`manualStorageKey`)
+ *  3. Browser `navigator.languages` / `navigator.language` (ja -> JP, id -> ID, zh -> ZH, en/others -> EN)
+ *  4. Timezone fallback (`Intl.DateTimeFormat().resolvedOptions().timeZone`) when browser is generic `en`
+ *  5. Safe international default: `'EN'` (never forces Traditional Chinese on non-Chinese visitors!)
+ */
+export function detectInitialUiLang(manualStorageKey: string): DetectedLangResult {
+  if (typeof window === 'undefined') {
+    return { lang: 'EN', isExplicit: false };
+  }
+
+  // 1. Explicit URL parameter (?lang=en / ?lang=jp / ?lang=id / ?lang=zh)
+  try {
+    const urlLang = parseUiLangTag(new URLSearchParams(window.location.search).get('lang'));
+    if (urlLang) return { lang: urlLang, isExplicit: true };
+  } catch {
+    // ignore
+  }
+
+  // 2. Explicit manual selection previously clicked by the user
+  try {
+    const saved = window.localStorage.getItem(manualStorageKey) as UiLang | null;
+    if (saved && (saved === 'ZH' || saved === 'EN' || saved === 'JP' || saved === 'ID')) {
+      return { lang: saved, isExplicit: true };
+    }
+  } catch {
+    // ignore
+  }
+
+  // 3. Browser language preferences (`navigator.languages` ordered by user priority)
+  const navList: string[] = [];
+  if (Array.isArray(navigator.languages)) {
+    for (const l of navigator.languages) {
+      if (typeof l === 'string' && l) navList.push(l);
+    }
+  }
+  if (navigator.language) navList.push(navigator.language);
+
+  let firstMapped: UiLang | null = null;
+  for (const raw of navList) {
+    const mapped = parseUiLangTag(raw);
+    if (!mapped) continue;
+    if (!firstMapped) firstMapped = mapped;
+    // Strong explicit non-English locale match (user actively configured ZH / JP / ID in browser!)
+    if (mapped === 'ZH' || mapped === 'JP' || mapped === 'ID') {
+      return { lang: mapped, isExplicit: true };
+    }
+  }
+
+  // 4. Generic English or other international browser -> refine via local timezone before /api/geo responds
+  try {
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const tzLang = mapTimezoneToUiLang(tz);
+    if (tzLang && (!firstMapped || firstMapped === 'EN')) {
+      // Allow /api/geo IP country to further refine if needed (isExplicit: false)
+      return { lang: tzLang, isExplicit: false };
+    }
+  } catch {
+    // ignore
+  }
+
+  // 5. Default international fallback is English (so non-Chinese visitors NEVER face Chinese onboarding!)
+  return { lang: firstMapped || 'EN', isExplicit: false };
+}
+
 export interface UiStrings {
   guide: string;
   aiConnected: string;
@@ -215,7 +345,77 @@ export interface UiStrings {
     pill: string;
     title: string;
     desc: string;
+    bullets?: { tag: string; text: string; tone?: 'cyan' | 'indigo' }[];
   }[];
+  standbyTourSteps: {
+    targetId: string;
+    pill: string;
+    title: string;
+    desc: string;
+    bullets?: { tag: string; text: string; tone?: 'cyan' | 'indigo' }[];
+  }[];
+  // 3-Screen Flow, Explicit Labels, DJ Turntable & Rules Modal
+  stepPreviewLabel: string;
+  stepSetupLabel: string;
+  stepPlayingLabel: string;
+  stepResultLabel: string;
+  enterMainMenuBtn: string;
+  backToPreviewBtn: string;
+  backToSetupBtn: string;
+  startGameBtn: string;
+  rulesBtn: string;
+  rulesBtnShort: string;
+  previewPlayBtn: string;
+  previewPauseBtn: string;
+  previewNextBtn: string;
+  previewSwappingBtn: string;
+  previewVolumeLabel: string;
+  previewBadgeHint: string;
+  djPlayingHint: string;
+  djPausedHint: string;
+  djBlockedHint: string;
+  djRevealedPlayingHint: string;
+  djRevealedPausedHint: string;
+  djCueSectionLabel: string;
+  djExtendPrefix: string;
+  djUnlockedTag: string;
+  djReplayLabel: string;
+  djSkipRevealLabel: string;
+  djOutcomeCorrect: string;
+  djOutcomeSkip: string;
+  djOutcomeWrong: string;
+  djOutcomeTimeout: string;
+  djShortcutHint: string;
+  partyTimerHint: string;
+  // Digital Player Copy (Zero extra tags / Zero truncated labels)
+  guideIntroTagline: string;
+  guideVolumeShort: string;
+  guideTapDiscTip: string;
+  guideWrongCellLabel: string;
+  digitalModeLabel: string;
+  digitalBrandLabel: string;
+  digitalTypeLabel: string;
+  telemetryLiveLabel: string;
+  telemetryReadyLabel: string;
+  telemetryBufferingLabel: string;
+  telemetryRevealedLabel: string;
+  rulesModal: {
+    modalTitle: string;
+    flowHeading: string;
+    flowStep1: string;
+    flowStep2: string;
+    flowStep3: string;
+    flowStep4: string;
+    flowStep5: string;
+    scoringHeading: string;
+    stage1Label: string;
+    stage3Label: string;
+    stage5Label: string;
+    skipLabel: string;
+    wrongTimeoutLabel: string;
+    ptsUnit: string;
+    gotItBtn: string;
+  };
 }
 
 export function localizeDisplayTalent(raw: string, lang: UiLang): string {
@@ -274,7 +474,7 @@ export const TRANSLATIONS: Record<UiLang, UiStrings> = {
     offsetVocal: '人聲精華（推薦）',
     offsetVerse: '主歌開口',
     offsetIntro: '0 秒純前奏',
-    startBtn: (n) => `START · 開始挑戰（${n.toLocaleString()} 首）`,
+    startBtn: (n) => `開始挑戰（${n.toLocaleString()} 首）`,
     notEnoughSongs: '此條件不足 4 首，請放寬篩選',
     nicknamePlaceholder: '你的暱稱',
     createRoom: '建立包廂',
@@ -296,7 +496,7 @@ export const TRANSLATIONS: Record<UiLang, UiStrings> = {
     aiDisclaimer: '※ 以上內容由 AI 自動生成，廠牌、詞曲作者或細節可能有誤，請以官方資訊為準。',
     replayClip: '重播片段',
     extendClip: (sec) => `延長至 ${sec} 秒`,
-    maxClipReached: '已達 15 秒',
+    maxClipReached: '已達 5 秒',
     giveUpReveal: '聽不出來，直接揭曉',
     vocalPos: (ts) => `人聲定位 ${ts} 起`,
     ptsForCorrect: (pts) => `答對 +${pts} 分`,
@@ -429,16 +629,28 @@ export const TRANSLATIONS: Record<UiLang, UiStrings> = {
     tourStart: '開始體驗！',
     tourSteps: [
       {
-        targetId: 'marquee',
-        pill: '封面滾筒＆播歌區',
-        title: '隨機輪播原創＆翻唱曲',
-        desc: '進入大廳即自動挑歌播放，可按 PAUSE／NEXT 切換滾筒換曲，播畢也會自動播下一首；點擊右下頻譜區可直連官方 YouTube MV。',
+        targetId: '__overview__',
+        pill: '頁面功能介紹',
+        title: 'Who’s COVER?｜猜歌挑戰 × 隨機點唱機',
+        desc: '專為 hololive production 粉絲打造的雙用途音樂網頁，主打搶答猜歌，同時內建黑膠點唱機：',
+        bullets: [
+          {
+            tag: '主要功能 · 猜歌挑戰遊戲',
+            tone: 'cyan',
+            text: '聽 1 秒人聲精華／前奏猜 hololive 與 HOLOSTARS 原創及翻唱曲，支援單人衝分、推角專場、細分排行榜與 2–20 人派對。',
+          },
+          {
+            tag: '次要功能 · 隨機黑膠點唱機',
+            tone: 'indigo',
+            text: '不開局時也能直接當作 45 RPM 復古點唱機，隨時隨機換片試聽 2,000+ 首曲目並一鍵直連原曲 YouTube MV。',
+          },
+        ],
       },
       {
         targetId: 'mode-brand',
         pill: '模式與品牌選擇',
         title: '切換單人／派對與官方品牌題庫',
-        desc: '左側金屬撥桿切換 Solo 單人挑戰或 Party 派對包廂（最多 20 人掃碼同樂）；右側選擇 hololive production、hololive 或 HOLOSTARS。',
+        desc: '左側金屬撥桿切換 Solo 單人挑戰或 Party 派對包廂（2–20 人）；右側選擇 hololive production、hololive 或 HOLOSTARS。',
       },
       {
         targetId: 'filters',
@@ -447,18 +659,122 @@ export const TRANSLATIONS: Record<UiLang, UiStrings> = {
         desc: '推桿切換原創／全部／翻唱，中間按鍵可選配加入多人合唱曲，右側 Oshi 可鎖定單一成員專場。',
       },
       {
-        targetId: 'knobs',
-        pill: '5 顆精密旋鈕',
-        title: '微調組合、題數、限時與人聲定位',
-        desc: '點擊旋鈕調整期數、組合、題數、限時與發行年份；「人聲定位」預設直切人聲精華段，避免同首翻唱曲前奏雷同難以辨識。',
+        targetId: 'click-selectors',
+        pill: '點擊式條件設定',
+        title: '一鍵選擇組合、題數、限時、年份與定位',
+        desc: '直接點擊按鍵就能調整期數組合、題數、限時、發行年份與人聲定位；「人聲精華」會直切副歌人聲，避免翻唱前奏雷同。',
       },
       {
-        targetId: 'start',
-        pill: '啟動猜歌挑戰',
-        title: '按下 START 開始並收藏成績卡',
-        desc: '答題時右上切換為翻頁倒數時鐘、支援鍵盤 A–D／1–4 快答。可下載專屬成績卡。',
+        targetId: 'start-sticky',
+        pill: '開始猜歌挑戰',
+        title: '按下開始遊戲進入 DJ 盤答題',
+        desc: '底部隨時顯示目前題庫數量。進入答題後可點擊 DJ 唱片播放／暫停、在盤旁延長 3 秒／5 秒，並支援鍵盤快答。',
       },
     ],
+    stepPreviewLabel: '01 玩法導覽',
+    stepSetupLabel: '02 主選單設定',
+    stepPlayingLabel: '03 作答中',
+    stepResultLabel: '04 成績結算',
+    enterMainMenuBtn: '進入主選單',
+    backToPreviewBtn: '玩法導覽',
+    backToSetupBtn: '主選單',
+    startGameBtn: '開始遊戲',
+    rulesBtn: '規則與計分',
+    rulesBtnShort: '規則',
+    previewPlayBtn: '播放展示曲',
+    previewPauseBtn: '暫停播放',
+    previewNextBtn: '換一首',
+    previewSwappingBtn: '換片中…',
+    previewVolumeLabel: '播放音量',
+    previewBadgeHint: '點擊左側黑膠唱片可隨時播放或暫停 · 調整好音量即可開始設定',
+    djPlayingHint: '播放中 · 點唱片暫停',
+    djPausedHint: '已暫停 · 點唱片播放本題',
+    djBlockedHint: '點唱片開始播放本題',
+    djRevealedPlayingHint: '完整曲播放中 · 點唱片暫停',
+    djRevealedPausedHint: '已暫停 · 點唱片續播',
+    djCueSectionLabel: '本題片段長度（延長將降低得分）',
+    djExtendPrefix: '延長 ',
+    djUnlockedTag: '已解鎖',
+    djReplayLabel: '重播本題片段',
+    djSkipRevealLabel: '跳過揭曉',
+    djOutcomeCorrect: '答對',
+    djOutcomeSkip: '跳過',
+    djOutcomeWrong: '答錯',
+    djOutcomeTimeout: '超時',
+    djShortcutHint: '快捷鍵：Space 播放/暫停 · → 延長片段 · Enter 跳過 · A–D 快答',
+    partyTimerHint: '派對模式提供 15 秒 / 30 秒同步倒數',
+    standbyTourSteps: [
+      {
+        targetId: '__overview__',
+        pill: '頁面功能介紹',
+        title: 'Who’s COVER?｜猜歌挑戰 × 隨機點唱機',
+        desc: '專為 hololive production 粉絲打造的雙用途音樂網頁，主打搶答猜歌，同時內建黑膠點唱機：',
+        bullets: [
+          {
+            tag: '主要功能 · 猜歌挑戰遊戲',
+            tone: 'cyan',
+            text: '聽 1 秒人聲精華／前奏猜 hololive 與 HOLOSTARS 原創及翻唱曲，支援單人衝分、推角專場、細分排行榜與 2–20 人派對。',
+          },
+          {
+            tag: '次要功能 · 隨機黑膠點唱機',
+            tone: 'indigo',
+            text: '不開局時也能直接當作 45 RPM 復古點唱機，隨時隨機換片試聽 2,000+ 首曲目並一鍵直連原曲 YouTube MV。',
+          },
+        ],
+      },
+      {
+        targetId: 'marquee',
+        pill: 'MV 封面與頻譜窗',
+        title: '展示曲目與即時音頻頻譜',
+        desc: '上方展示 MV 封面、歌名與即時 LED 頻譜；可播放或換一首試聽，點擊下方 YouTube MV 可開啟原片。',
+      },
+      {
+        targetId: 'changer',
+        pill: '實體換片唱盤室',
+        title: '點擊黑膠唱片即可播／停',
+        desc: '機械唱盤會自動夾片並放針；待機或答題時直接點擊黑膠盤面就能切換播放與暫停。',
+      },
+      {
+        targetId: 'guide-scoring',
+        pill: '玩法流程與計分',
+        title: '1 秒搶答拿滿分，先調好主音量',
+        desc: '每題開場播 1 秒（+20 分），可延長至 3 秒（+10 分）或 5 秒（+3 分）；下方預設 60% 主音量可先調整。',
+      },
+      {
+        targetId: 'guide-enter',
+        pill: '進入主選單設定',
+        title: '點此前往設定題庫並開局',
+        desc: '下一頁可選擇單人或 2–20 人派對、品牌、曲風、推角、題數與限時，設定好就立即開猜！',
+      },
+    ],
+    guideIntroTagline: '聽 1 秒前奏猜歌 · 單人／派對',
+    guideVolumeShort: '主音量',
+    guideTapDiscTip: '點唱片播／停 · 鍵盤 Space／→／Enter／A–D',
+    guideWrongCellLabel: '答錯 / 超時',
+    digitalModeLabel: '模式',
+    digitalBrandLabel: '品牌',
+    digitalTypeLabel: '曲風',
+    telemetryLiveLabel: '播放中',
+    telemetryReadyLabel: '待命中',
+    telemetryBufferingLabel: '載入中…',
+    telemetryRevealedLabel: '已揭曉',
+    rulesModal: {
+      modalTitle: '遊戲規則與計分方式',
+      flowHeading: '玩法流程',
+      flowStep1: '每題預設自動播放 1 秒隨機副歌或主歌片段（依人聲定位設定）。',
+      flowStep2: '聽不出來可點 DJ 盤旁「延長」鍵解鎖至 3 秒或 5 秒（同一段起點往後延伸）。',
+      flowStep3: '點擊 DJ 唱片本身即可播放／暫停，唱片轉動狀態同步反映播放狀態。',
+      flowStep4: '電腦版快捷鍵：Space 播放／暫停、→ 延長片段、Enter 跳過本題（揭曉後進下一題）、A–D / 1–4 選擇答案。',
+      flowStep5: '派對模式下作答限時提供 15 秒 / 30 秒，即時同步每位玩家作答狀態。',
+      scoringHeading: '計分規則（每題最高 20 分）',
+      stage1Label: '1 秒內',
+      stage3Label: '3 秒內',
+      stage5Label: '5 秒內',
+      skipLabel: '跳過',
+      wrongTimeoutLabel: '答錯選項 / 超過作答限時',
+      ptsUnit: '分',
+      gotItBtn: '知道了！',
+    },
   },
   EN: {
     guide: 'Guide',
@@ -494,7 +810,7 @@ export const TRANSLATIONS: Record<UiLang, UiStrings> = {
     offsetVocal: 'Vocal Hook (Rec)',
     offsetVerse: 'Opening Verse',
     offsetIntro: '0s Intro (Hard)',
-    startBtn: (n) => `START BATTLE (${n.toLocaleString()} TRACKS)`,
+    startBtn: (n) => `Start Game (${n.toLocaleString()} tracks)`,
     notEnoughSongs: 'Need at least 4 tracks — widen filters',
     nicknamePlaceholder: 'Your nickname',
     createRoom: 'Host Room',
@@ -516,7 +832,7 @@ export const TRANSLATIONS: Record<UiLang, UiStrings> = {
     aiDisclaimer: '※ AI-generated trivia may contain inaccurate labels, credits, or details. Always verify with official sources.',
     replayClip: 'Replay Clip',
     extendClip: (sec) => `Extend to ${sec}s`,
-    maxClipReached: 'Max 15s',
+    maxClipReached: 'Max 5s',
     giveUpReveal: 'Skip & Reveal Answer',
     vocalPos: (ts) => `Vocal cue @ ${ts}`,
     ptsForCorrect: (pts) => `+${pts} pts`,
@@ -649,36 +965,152 @@ export const TRANSLATIONS: Record<UiLang, UiStrings> = {
     tourStart: "Let's Play!",
     tourSteps: [
       {
-        targetId: 'marquee',
-        pill: 'Cover Drum & Marquee',
-        title: 'Auto-Spinning Original & Cover Songs',
-        desc: 'Every visit spins a random track on the geared roller. Use PAUSE / NEXT to flip tracks, let songs auto-advance, or tap the spectrum bar to open the official YouTube MV.',
+        targetId: '__overview__',
+        pill: 'About This Page',
+        title: 'Who’s COVER? — Song Quiz × Retro Jukebox',
+        desc: 'A dual-purpose hololive production music app built around fast song trivia, with a built-in vinyl jukebox:',
+        bullets: [
+          {
+            tag: 'PRIMARY · Song Guessing Game',
+            tone: 'cyan',
+            text: 'Guess hololive & HOLOSTARS originals and covers from 1s vocal clips—featuring Solo runs, Oshi mode, global rankings & 2–20P Party rooms.',
+          },
+          {
+            tag: 'SECONDARY · Random Vinyl Jukebox',
+            tone: 'indigo',
+            text: 'Even between games, spin 2,000+ tracks randomly on the 45 RPM vinyl deck and jump straight to official YouTube MVs.',
+          },
+        ],
       },
       {
         targetId: 'mode-brand',
         pill: 'Mode & Brand Keys',
         title: 'Switch Solo / Party & Official Brand Pool',
-        desc: 'Flip the metal toggle for Solo or QR Party rooms (up to 20 players), then pick hololive production, hololive, or HOLOSTARS.',
+        desc: 'Flip the metal toggle for Solo or QR Party rooms (2–20 players), then pick hololive production, hololive, or HOLOSTARS.',
       },
       {
         targetId: 'filters',
         pill: 'Type · Collabs · Oshi',
         title: 'Filter Song Type, Collabs & Artist',
-        desc: 'Slide between Original / All / Cover, toggle optional multi-talent Collabs, or click Oshi to focus exclusively on a single talent.',
+        desc: 'Slide between Original / All / Cover, toggle optional multi-talent Collabs, or pick a specific Oshi.',
       },
       {
-        targetId: 'knobs',
-        pill: '5 Precision Knobs',
-        title: 'Dial Gen, Unit, Rounds, Timer & Vocal Cue',
-        desc: 'Click knobs to adjust gen/unit, count, timer, year range, and Smart Vocal Cue—jumping straight to vocals so shared cover intros stay recognizable.',
+        targetId: 'click-selectors',
+        pill: '1-Click Game Options',
+        title: 'Pick Unit, Rounds, Timer, Year & Cue',
+        desc: 'Click directly to set unit, rounds, timer, year range, and Smart Vocal Cue—no knob-cycling needed.',
       },
       {
-        targetId: 'start',
-        pill: 'Launch Challenge',
-        title: 'Hit START & Save Your Score Card',
-        desc: 'During rounds, the top-right switches to a flip countdown clock with A–D / 1–4 quick keys. Download your custom score card when finished.',
+        targetId: 'start-sticky',
+        pill: 'Start Challenge',
+        title: 'Press Start Game to Enter DJ Turntable Quiz',
+        desc: 'Your matched song count stays pinned at the bottom. In-game, tap the DJ platter to play/pause and unlock 3s/5s cues.',
       },
     ],
+    stepPreviewLabel: '01 Guide',
+    stepSetupLabel: '02 Main Menu',
+    stepPlayingLabel: '03 Playing',
+    stepResultLabel: '04 Results',
+    enterMainMenuBtn: 'Open Setup',
+    backToPreviewBtn: 'Guide',
+    backToSetupBtn: 'Main Menu',
+    startGameBtn: 'Start Game',
+    rulesBtn: 'Rules & Scoring',
+    rulesBtnShort: 'Rules',
+    previewPlayBtn: 'Play Track',
+    previewPauseBtn: 'Pause',
+    previewNextBtn: 'Next Track',
+    previewSwappingBtn: 'Swapping…',
+    previewVolumeLabel: 'Volume',
+    previewBadgeHint: 'Tap the vinyl disc to play/pause anytime · Tune volume then open setup',
+    djPlayingHint: 'Spinning · Tap Disc to Pause',
+    djPausedHint: 'Paused · Tap Disc to Play Clip',
+    djBlockedHint: 'Tap Disc to Play Clip',
+    djRevealedPlayingHint: 'Playing Full · Tap to Pause',
+    djRevealedPausedHint: 'Paused · Tap Disc to Resume',
+    djCueSectionLabel: 'Clip Length (Extending lowers points)',
+    djExtendPrefix: '+',
+    djUnlockedTag: 'Open',
+    djReplayLabel: 'Replay Clip',
+    djSkipRevealLabel: 'Skip',
+    djOutcomeCorrect: 'CORRECT',
+    djOutcomeSkip: 'SKIPPED',
+    djOutcomeWrong: 'WRONG',
+    djOutcomeTimeout: 'TIME UP',
+    djShortcutHint: 'Keys: Space Play/Pause · → Extend · Enter Skip · A–D Pick',
+    partyTimerHint: 'Party mode uses 15s / 30s synced timers',
+    standbyTourSteps: [
+      {
+        targetId: '__overview__',
+        pill: 'About This Page',
+        title: 'Who’s COVER? — Song Quiz × Retro Jukebox',
+        desc: 'A dual-purpose hololive production music app built around fast song trivia, with a built-in vinyl jukebox:',
+        bullets: [
+          {
+            tag: 'PRIMARY · Song Guessing Game',
+            tone: 'cyan',
+            text: 'Guess hololive & HOLOSTARS originals and covers from 1s vocal clips—featuring Solo runs, Oshi mode, global rankings & 2–20P Party rooms.',
+          },
+          {
+            tag: 'SECONDARY · Random Vinyl Jukebox',
+            tone: 'indigo',
+            text: 'Even between games, spin 2,000+ tracks randomly on the 45 RPM vinyl deck and jump straight to official YouTube MVs.',
+          },
+        ],
+      },
+      {
+        targetId: 'marquee',
+        pill: 'MV Cover & Spectrum',
+        title: 'Featured Track & Live Audio Spectrum',
+        desc: 'Preview MV artwork, song title, and the live LED spectrum monitor. Tap Play/Next to audition tracks or open YouTube MV.',
+      },
+      {
+        targetId: 'changer',
+        pill: '45 RPM Vinyl Changer',
+        title: 'Tap the Vinyl Disc to Play or Pause',
+        desc: 'The mechanical changer loads discs automatically. Tap the turntable disc anytime to toggle playback.',
+      },
+      {
+        targetId: 'guide-scoring',
+        pill: 'Rules, Scoring & Volume',
+        title: 'Guess Fast from 1s Clips & Set Volume',
+        desc: 'Score +20 pts within 1s, +10 at 3s, or +3 at 5s. Master volume defaults to a comfortable 60% right here.',
+      },
+      {
+        targetId: 'guide-enter',
+        pill: 'Open Setup Console',
+        title: 'Tap Open Setup to Configure Your Quiz',
+        desc: 'Choose Solo or 2–20P Party mode, branch, song type, Oshi filter, question count, and timer to start playing!',
+      },
+    ],
+    guideIntroTagline: 'Guess 1s clips · Solo & Party',
+    guideVolumeShort: 'Volume',
+    guideTapDiscTip: 'Tap disc to play/pause · Keys: Space / → / Enter / A–D',
+    guideWrongCellLabel: 'Wrong / Time',
+    digitalModeLabel: 'Mode',
+    digitalBrandLabel: 'Brand',
+    digitalTypeLabel: 'Type',
+    telemetryLiveLabel: 'PLAYING',
+    telemetryReadyLabel: 'READY',
+    telemetryBufferingLabel: 'LOADING…',
+    telemetryRevealedLabel: 'REVEALED',
+    rulesModal: {
+      modalTitle: 'Game Rules & Scoring',
+      flowHeading: 'How to Play',
+      flowStep1: 'Each round automatically plays a 1-second chorus or verse clip.',
+      flowStep2: 'Need more? Press the DJ deck Extend pads to unlock 3s or 5s from the same start cue.',
+      flowStep3: 'Tap the DJ vinyl platter itself to play or pause—its rotation mirrors live playback.',
+      flowStep4: 'Keyboard: Space Play/Pause, → Extend clip, Enter Skip (or Next after reveal), A–D / 1–4 Answer.',
+      flowStep5: 'Party Mode offers synced 15s / 30s countdowns with live player answer status.',
+      scoringHeading: 'Scoring (Max 20 pts / round)',
+      stage1Label: 'Within 1s',
+      stage3Label: 'Within 3s',
+      stage5Label: 'Within 5s',
+      skipLabel: 'Skip',
+      wrongTimeoutLabel: 'Wrong Answer / Time Out',
+      ptsUnit: 'pts',
+      gotItBtn: 'Got it!',
+    },
   },
   JP: {
     guide: 'ガイド',
@@ -714,7 +1146,7 @@ export const TRANSLATIONS: Record<UiLang, UiStrings> = {
     offsetVocal: 'ボーカルサビ（推奨）',
     offsetVerse: 'Aメロ歌い出し',
     offsetIntro: '0秒イントロ（難）',
-    startBtn: (n) => `START・クイズ開始（${n.toLocaleString()} 曲）`,
+    startBtn: (n) => `ゲーム開始（${n.toLocaleString()} 曲）`,
     notEnoughSongs: '4曲未満です。条件を緩めてください',
     nicknamePlaceholder: 'ニックネーム',
     createRoom: 'ルーム作成',
@@ -736,7 +1168,7 @@ export const TRANSLATIONS: Record<UiLang, UiStrings> = {
     aiDisclaimer: '※ AIによる自動生成のため、レーベル名や制作クレジット等に誤りが含まれる場合があります。公式情報をご確認ください。',
     replayClip: 'もう一度聴く',
     extendClip: (sec) => `${sec}秒まで延長`,
-    maxClipReached: '最大15秒',
+    maxClipReached: '最大5秒',
     giveUpReveal: 'ギブアップして正解を見る',
     vocalPos: (ts) => `ボーカル位置 ${ts}〜`,
     ptsForCorrect: (pts) => `正解 +${pts} pt`,
@@ -869,36 +1301,152 @@ export const TRANSLATIONS: Record<UiLang, UiStrings> = {
     tourStart: 'スタート！',
     tourSteps: [
       {
-        targetId: 'marquee',
-        pill: 'ジャケット＆再生エリア',
-        title: 'オリ曲＆歌みたをランダム再生',
-        desc: 'ロビーに入ると自動でランダム再生。PAUSE／NEXTで機械式ドラムを回転して曲替えでき、終了後は自動で次の曲へ進みます。右下のスペクトラムから公式YouTube MVへ直行できます。',
+        targetId: '__overview__',
+        pill: 'このページの紹介',
+        title: 'Who’s COVER?｜楽曲クイズ × ランダム点唱機',
+        desc: 'hololive production ファン向けの楽曲早押しクイズを主軸に、試聴用ジュークボックス機能も備えています：',
+        bullets: [
+          {
+            tag: 'メイン機能 · 楽曲イントロクイズ',
+            tone: 'cyan',
+            text: '1秒のボーカルサビ・前奏からオリ曲＆歌みたを早押し回答！ソロ挑戦、推し専属、ランキング、最大20人のパーティー対戦に対応。',
+          },
+          {
+            tag: 'サブ機能 · ランダムジュークボックス',
+            tone: 'indigo',
+            text: 'クイズを始めなくても 45 RPM レコード再生機として 2,000 曲以上をランダム試聴し、公式 YouTube MV へ直結できます。',
+          },
+        ],
       },
       {
         targetId: 'mode-brand',
         pill: 'モード＆ブランド選択',
         title: 'ソロ／パーティーと公式ブランド切替',
-        desc: '左のトグルでソロ挑戦・最大20人のQRパーティーを切替。右の電飾キーで hololive production・hololive・HOLOSTARS を選択できます。',
+        desc: '左のトグルでソロ挑戦・最大20人のQRパーティーを切替。右の電飾キーで対象ブランドを選択できます。',
       },
       {
         targetId: 'filters',
         pill: '曲種・コラボ・推し専属',
         title: '曲種・コラボ・アーティスト指定',
-        desc: 'スライダーでオリ曲／すべて／歌みたを切替。中央ボタンでコラボ曲を追加でき、右の Oshi から単一メンバー専属モードも遊べます。',
+        desc: 'スライダーでオリ曲／すべて／歌みたを切替。中央ボタンでコラボ曲を追加、右の Oshi から単一メンバー専属も遊べます。',
       },
       {
-        targetId: 'knobs',
-        pill: '5連ロータリーノブ',
-        title: '期生・ユニット・問題数・制限時間・再生位置',
-        desc: 'ノブをクリックして期生・ユニット・問題数・制限時間・公開年を調整。「再生位置」はボーカル付近へ自動頭出しし、人気カバー曲のイントロ被りを防ぎます。',
+        targetId: 'click-selectors',
+        pill: 'ワンクリック詳細設定',
+        title: 'ユニット・問題数・制限時間・公開年・位置',
+        desc: '各ボタンをクリックして直接選択できます。「ボーカルサビ」はサビ付近から再生し、カバー曲のイントロ被りを防ぎます。',
       },
       {
-        targetId: 'start',
+        targetId: 'start-sticky',
         pill: 'クイズ開始',
-        title: 'STARTで開始＆専用スコアカードを保存',
-        desc: '回答中は右上がパタパタ時計に切り替わり、キーボード A–D／1–4 にも対応。終了後は専用スコアカードをダウンロードできます。',
+        title: 'ゲーム開始でDJターンテーブル画面へ',
+        desc: '下部バーに対象曲数を常時表示。回答画面ではDJ盤タップで再生／停止、横のパッドで3秒／5秒延長ができます。',
       },
     ],
+    stepPreviewLabel: '01 ガイド',
+    stepSetupLabel: '02 メイン設定',
+    stepPlayingLabel: '03 クイズ中',
+    stepResultLabel: '04 結果',
+    enterMainMenuBtn: '設定へ進む',
+    backToPreviewBtn: 'ガイド',
+    backToSetupBtn: 'メイン設定',
+    startGameBtn: 'ゲーム開始',
+    rulesBtn: 'ルール・配点',
+    rulesBtnShort: 'ルール',
+    previewPlayBtn: '再生',
+    previewPauseBtn: '一時停止',
+    previewNextBtn: '次の曲',
+    previewSwappingBtn: '交換中…',
+    previewVolumeLabel: '音量',
+    previewBadgeHint: '左のレコード盤をタップして再生・停止できます · 音量を調整して設定へ',
+    djPlayingHint: '再生中・盤タップで停止',
+    djPausedHint: '停止中・盤タップで本題再生',
+    djBlockedHint: 'レコードをタップして再生',
+    djRevealedPlayingHint: 'フル再生中・タップで停止',
+    djRevealedPausedHint: '停止中・タップで再開',
+    djCueSectionLabel: '本題クリップ長さ（延長すると得点減）',
+    djExtendPrefix: '延長 ',
+    djUnlockedTag: '解放済',
+    djReplayLabel: '本題を再再生',
+    djSkipRevealLabel: 'スキップ',
+    djOutcomeCorrect: '正解',
+    djOutcomeSkip: 'スキップ',
+    djOutcomeWrong: '不正解',
+    djOutcomeTimeout: '時間切れ',
+    djShortcutHint: 'キー：Space 再生/停止 · → 延長 · Enter スキップ · A–D 回答',
+    partyTimerHint: 'パーティーモードは 15秒 / 30秒 の同期タイマー対応',
+    standbyTourSteps: [
+      {
+        targetId: '__overview__',
+        pill: 'このページの紹介',
+        title: 'Who’s COVER?｜楽曲クイズ × ランダム点唱機',
+        desc: 'hololive production ファン向けの楽曲早押しクイズを主軸に、試聴用ジュークボックス機能も備えています：',
+        bullets: [
+          {
+            tag: 'メイン機能 · 楽曲イントロクイズ',
+            tone: 'cyan',
+            text: '1秒のボーカルサビ・前奏からオリ曲＆歌みたを早押し回答！ソロ挑戦、推し専属、ランキング、最大20人のパーティー対戦に対応。',
+          },
+          {
+            tag: 'サブ機能 · ランダムジュークボックス',
+            tone: 'indigo',
+            text: 'クイズを始めなくても 45 RPM レコード再生機として 2,000 曲以上をランダム試聴し、公式 YouTube MV へ直結できます。',
+          },
+        ],
+      },
+      {
+        targetId: 'marquee',
+        pill: 'MVカバー＆スペクトラム',
+        title: '展示トラック＆音域モニター',
+        desc: '上部にMVジャケット・曲名・LEDスペクトラムを表示。再生／次の曲で試聴でき、YouTube MVへも移動できます。',
+      },
+      {
+        targetId: 'changer',
+        pill: '45 RPM レコード室',
+        title: 'レコード盤タップで再生／停止',
+        desc: '自動チェンジャーがレコードを装填します。盤面をタップしていつでも再生・一時停止を操作できます。',
+      },
+      {
+        targetId: 'guide-scoring',
+        pill: 'ルール・配点・音量',
+        title: '1秒イントロで高得点＆音量を調整',
+        desc: '1秒正解で+20pt、延長3秒で+10pt、5秒で+3pt。初期音量は聴きやすい60%に設定されています。',
+      },
+      {
+        targetId: 'guide-enter',
+        pill: '設定へ進む',
+        title: '出題条件を選んでゲーム開始',
+        desc: 'ソロ／最大20人パーティー、ブランド、曲種、推し絞り込み、問題数・制限時間を設定してスタート！',
+      },
+    ],
+    guideIntroTagline: '1秒イントロクイズ · ソロ＆パーティー',
+    guideVolumeShort: '音量',
+    guideTapDiscTip: '盤タップで再生/停止 · キー：Space／→／Enter／A–D',
+    guideWrongCellLabel: '不正解 / 時間切れ',
+    digitalModeLabel: 'モード',
+    digitalBrandLabel: 'ブランド',
+    digitalTypeLabel: '曲種',
+    telemetryLiveLabel: '再生中',
+    telemetryReadyLabel: '待機中',
+    telemetryBufferingLabel: '読込中…',
+    telemetryRevealedLabel: '正解表示',
+    rulesModal: {
+      modalTitle: 'ゲームルールと配点',
+      flowHeading: '遊び方',
+      flowStep1: '各問題ではデフォルトで1秒のサビ・Aメロを自動再生します。',
+      flowStep2: '分からない時はDJ盤横の延長パッドで3秒・5秒まで同じ位置から延長できます。',
+      flowStep3: 'DJレコード盤をタップして再生／一時停止（回転が再生状態に連動します）。',
+      flowStep4: 'PCショートカット：Space 再生／停止、→ 延長、Enter スキップ（正解表示後は次へ）、A–D / 1–4 回答。',
+      flowStep5: 'パーティーモードは15秒／30秒の制限時間で全員の回答状況をリアルタイム同期します。',
+      scoringHeading: '配点ルール（1問最大 20 pt）',
+      stage1Label: '1秒以内',
+      stage3Label: '3秒以内',
+      stage5Label: '5秒以内',
+      skipLabel: 'スキップ',
+      wrongTimeoutLabel: '不正解 / 時間切れ',
+      ptsUnit: 'pt',
+      gotItBtn: 'わかった！',
+    },
   },
   ID: {
     guide: 'Panduan',
@@ -934,7 +1482,7 @@ export const TRANSLATIONS: Record<UiLang, UiStrings> = {
     offsetVocal: 'Vokal Utama (Rek)',
     offsetVerse: 'Awal Bait',
     offsetIntro: 'Intro 0d (Sulit)',
-    startBtn: (n) => `START · MULAI (${n.toLocaleString()} LAGU)`,
+    startBtn: (n) => `Mulai Game (${n.toLocaleString()} lagu)`,
     notEnoughSongs: 'Minimal 4 lagu — longgarkan filter',
     nicknamePlaceholder: 'Nama panggilanmu',
     createRoom: 'Buat Ruang',
@@ -956,7 +1504,7 @@ export const TRANSLATIONS: Record<UiLang, UiStrings> = {
     aiDisclaimer: '※ Konten dibuat oleh AI dan mungkin mengandung ketidakakuratan kredit atau detail. Harap rujuk sumber resmi.',
     replayClip: 'Putar Ulang',
     extendClip: (sec) => `Perpanjang ${sec}d`,
-    maxClipReached: 'Maks 15d',
+    maxClipReached: 'Maks 5d',
     giveUpReveal: 'Lewati & Lihat Jawaban',
     vocalPos: (ts) => `Cue vokal @ ${ts}`,
     ptsForCorrect: (pts) => `+${pts} poin`,
@@ -1089,35 +1637,151 @@ export const TRANSLATIONS: Record<UiLang, UiStrings> = {
     tourStart: 'Mulai Main!',
     tourSteps: [
       {
-        targetId: 'marquee',
-        pill: 'Drum Sampul & Pemutar',
-        title: 'Putar Acak Lagu Orisinal & Cover',
-        desc: 'Setiap masuk, jukebox otomatis memutar lagu acak. Tekan PAUSE / NEXT untuk ganti lagu, otomatis lanjut saat selesai, atau klik bar spektrum untuk buka YouTube MV resmi.',
+        targetId: '__overview__',
+        pill: 'Tentang Halaman Ini',
+        title: 'Who’s COVER? — Kuis Lagu × Jukebox Acak',
+        desc: 'Satu halaman musik hololive production dengan kuis tebak lagu sebagai fitur utama dan jukebox retro sebagai pelengkap:',
+        bullets: [
+          {
+            tag: 'UTAMA · Game Kuis Tebak Lagu',
+            tone: 'cyan',
+            text: 'Tebak lagu orisinal & cover hololive / HOLOSTARS dari klip 1 detik—mendukung Solo, mode Oshi, peringkat global & Pesta 2–20 pemain.',
+          },
+          {
+            tag: 'SEKUNDER · Jukebox Piringan Acak',
+            tone: 'indigo',
+            text: 'Tanpa mulai kuis pun, putar acak 2.000+ lagu di pemutar 45 RPM kapan saja dan langsung buka MV resmi YouTube.',
+          },
+        ],
       },
       {
         targetId: 'mode-brand',
         pill: 'Mode & Brand Resmi',
         title: 'Pilih Solo / Pesta & Kategori Brand',
-        desc: 'Sakelar kiri memilih mode Solo atau Pesta QR (hingga 20 pemain). Tombol kanan memilih hololive production, hololive, atau HOLOSTARS.',
+        desc: 'Sakelar kiri memilih mode Solo atau Pesta QR (2–20 pemain). Tombol kanan memilih hololive production, hololive, atau HOLOSTARS.',
       },
       {
         targetId: 'filters',
         pill: 'Tipe · Kolab · Oshi',
         title: 'Filter Jenis Lagu, Kolab & Artis',
-        desc: 'Geser untuk memilih Orisinal / Semua / Cover, tombol tengah untuk opsi lagu kolab, dan Oshi di kanan untuk kuis khusus satu talent.',
+        desc: 'Geser untuk Orisinal / Semua / Cover, tombol tengah untuk kolab, dan Oshi di kanan untuk satu talent.',
       },
       {
-        targetId: 'knobs',
-        pill: '5 Kenop Presisi',
-        title: 'Atur Generasi, Unit, Soal, Waktu & Cue Vokal',
-        desc: 'Klik kenop untuk mengatur generasi/unit, jumlah soal, timer, tahun, dan Cue Vokal agar langsung masuk bagian vokal utama, menghindari intro cover yang sama.',
+        targetId: 'click-selectors',
+        pill: 'Pilihan 1-Klik',
+        title: 'Pilih Unit, Soal, Waktu, Tahun & Cue',
+        desc: 'Klik langsung tombol pilihan untuk mengatur unit, jumlah soal, timer, tahun, dan Cue Vokal.',
       },
       {
-        targetId: 'start',
-        pill: 'Mulai Tantangan',
-        title: 'Tekan START & Simpan Kartu Skor',
-        desc: 'Saat menjawab, kanan atas berubah menjadi jam flip hitung mundur dengan tombol cepat A–D / 1–4. Kartu skor eksklusif dapat diunduh setelah selesai.',
+        targetId: 'start-sticky',
+        pill: 'Mulai Game',
+        title: 'Tekan Mulai Game untuk Masuk Meja DJ',
+        desc: 'Jumlah lagu yang cocok selalu tampil di bawah. Saat main, ketuk piringan DJ untuk putar/jeda dan perpanjang klip 3d/5d.',
       },
     ],
+    stepPreviewLabel: '01 Panduan',
+    stepSetupLabel: '02 Pengaturan',
+    stepPlayingLabel: '03 Bermain',
+    stepResultLabel: '04 Hasil',
+    enterMainMenuBtn: 'Buka Pengaturan',
+    backToPreviewBtn: 'Panduan',
+    backToSetupBtn: 'Menu Utama',
+    startGameBtn: 'Mulai Game',
+    rulesBtn: 'Aturan & Skor',
+    rulesBtnShort: 'Aturan',
+    previewPlayBtn: 'Putar Lagu',
+    previewPauseBtn: 'Jeda',
+    previewNextBtn: 'Lagu Lain',
+    previewSwappingBtn: 'Mengganti…',
+    previewVolumeLabel: 'Volume',
+    previewBadgeHint: 'Ketuk piringan hitam untuk putar/jeda kapan saja · Atur volume lalu lanjut',
+    djPlayingHint: 'Diputar · Ketuk Piringan Jeda',
+    djPausedHint: 'Jeda · Ketuk Piringan Putar',
+    djBlockedHint: 'Ketuk Piringan untuk Putar',
+    djRevealedPlayingHint: 'Lagu Penuh · Ketuk Jeda',
+    djRevealedPausedHint: 'Jeda · Ketuk Piringan Lanjut',
+    djCueSectionLabel: 'Durasi Klip (Perpanjang kurangi poin)',
+    djExtendPrefix: '+',
+    djUnlockedTag: 'Terbuka',
+    djReplayLabel: 'Ulangi Klip',
+    djSkipRevealLabel: 'Lewati',
+    djOutcomeCorrect: 'BENAR',
+    djOutcomeSkip: 'LEWATI',
+    djOutcomeWrong: 'SALAH',
+    djOutcomeTimeout: 'WAKTU HABIS',
+    djShortcutHint: 'Tombol: Space Putar/Jeda · → Perpanjang · Enter Lewati · A–D Pilih',
+    partyTimerHint: 'Mode pesta mendukung timer sinkron 15d / 30d',
+    standbyTourSteps: [
+      {
+        targetId: '__overview__',
+        pill: 'Tentang Halaman Ini',
+        title: 'Who’s COVER? — Kuis Lagu × Jukebox Acak',
+        desc: 'Satu halaman musik hololive production dengan kuis tebak lagu sebagai fitur utama dan jukebox retro sebagai pelengkap:',
+        bullets: [
+          {
+            tag: 'UTAMA · Game Kuis Tebak Lagu',
+            tone: 'cyan',
+            text: 'Tebak lagu orisinal & cover hololive / HOLOSTARS dari klip 1 detik—mendukung Solo, mode Oshi, peringkat global & Pesta 2–20 pemain.',
+          },
+          {
+            tag: 'SEKUNDER · Jukebox Piringan Acak',
+            tone: 'indigo',
+            text: 'Tanpa mulai kuis pun, putar acak 2.000+ lagu di pemutar 45 RPM kapan saja dan langsung buka MV resmi YouTube.',
+          },
+        ],
+      },
+      {
+        targetId: 'marquee',
+        pill: 'Sampul MV & Spektrum',
+        title: 'Pratinjau Lagu & Spektrum LED',
+        desc: 'Menampilkan sampul MV, judul lagu, dan spektrum LED live. Tekan Putar/Lagu Lain atau buka YouTube MV langsung.',
+      },
+      {
+        targetId: 'changer',
+        pill: 'Piringan 45 RPM',
+        title: 'Ketuk Piringan untuk Putar/Jeda',
+        desc: 'Pemutar mekanis memuat piringan otomatis. Ketuk piringan kapan saja untuk memutar atau menjeda audio.',
+      },
+      {
+        targetId: 'guide-scoring',
+        pill: 'Aturan, Skor & Volume',
+        title: 'Tebak Cepat 1d & Atur Volume',
+        desc: 'Benar di 1d (+20), 3d (+10), atau 5d (+3). Volume awal disetel nyaman di 60% dan bisa diatur di sini.',
+      },
+      {
+        targetId: 'guide-enter',
+        pill: 'Buka Pengaturan',
+        title: 'Atur Kuis & Mulai Bermain',
+        desc: 'Pilih mode Solo atau Pesta 2–20 pemain, brand, jenis lagu, filter Oshi, jumlah soal, dan timer!',
+      },
+    ],
+    guideIntroTagline: 'Tebak klip 1d · Solo & Pesta',
+    guideVolumeShort: 'Volume',
+    guideTapDiscTip: 'Ketuk piringan putar/jeda · Tombol: Space / → / Enter / A–D',
+    guideWrongCellLabel: 'Salah / Habis',
+    digitalModeLabel: 'Mode',
+    digitalBrandLabel: 'Brand',
+    digitalTypeLabel: 'Jenis',
+    telemetryLiveLabel: 'MEMUTAR',
+    telemetryReadyLabel: 'SIAP',
+    telemetryBufferingLabel: 'MEMUAT…',
+    telemetryRevealedLabel: 'TERBUKA',
+    rulesModal: {
+      modalTitle: 'Aturan Main & Skor',
+      flowHeading: 'Cara Bermain',
+      flowStep1: 'Setiap soal otomatis memutar klip 1 detik bagian reff atau bait.',
+      flowStep2: 'Belum yakin? Tekan tombol Perpanjang di samping piringan DJ hingga 3d atau 5d.',
+      flowStep3: 'Ketuk piringan DJ untuk putar/jeda — putaran piringan mengikuti status audio.',
+      flowStep4: 'Shortcut PC: Space Putar/Jeda, → Perpanjang, Enter Lewati (atau Lanjut setelah terbuka), A–D / 1–4 Jawab.',
+      flowStep5: 'Mode Pesta menyediakan timer sinkron 15d / 30d dengan status jawaban real-time.',
+      scoringHeading: 'Aturan Skor (Maks 20 poin / soal)',
+      stage1Label: 'Dalam 1d',
+      stage3Label: 'Dalam 3d',
+      stage5Label: 'Dalam 5d',
+      skipLabel: 'Lewati',
+      wrongTimeoutLabel: 'Jawaban Salah / Waktu Habis',
+      ptsUnit: 'poin',
+      gotItBtn: 'Mengerti!',
+    },
   },
 };

@@ -74,7 +74,7 @@ export interface ResultCardPayload {
   };
 }
 
-const CLIP_STAGE_SECS = [1, 3, 5, 10, 15];
+const CLIP_STAGE_SECS = [1, 3, 5];
 const FONT_SANS = '"Outfit", "Noto Sans TC", "Noto Sans JP", "Segoe UI", system-ui, sans-serif';
 const FONT_MONO = '"JetBrains Mono", "Consolas", "SF Mono", ui-monospace, monospace';
 
