@@ -354,7 +354,7 @@ export const DigitalGuideDeck: React.FC<DigitalGuideDeckProps> = ({
   ];
 
   return (
-    <div className="digital-faceplate w-full h-full flex flex-col justify-between overflow-hidden">
+    <div data-tour="setup-deck" className="digital-faceplate w-full h-full flex flex-col justify-between overflow-hidden">
       {/* Header Bar (100% full width — ZERO extra badges, ZERO text truncation!) */}
       <div className="px-3.5 py-2 flex items-center gap-2 shrink-0">
         <span
@@ -566,7 +566,7 @@ export const DigitalSetupDeck: React.FC<DigitalSetupDeckProps> = ({
   ];
 
   return (
-    <div className="digital-faceplate w-full h-full flex flex-col justify-between overflow-hidden">
+    <div data-tour="setup-deck" className="digital-faceplate w-full h-full flex flex-col justify-between overflow-hidden">
       {/* ROW 1: Mode Switcher (Solo / Party) + 3 Official Brand Tabs (Full width on mobile -> ZERO HOLOSTARS ellipsis!) */}
       <div
         data-tour="mode-brand"
@@ -995,7 +995,7 @@ export const DigitalQuizCueDeck: React.FC<DigitalQuizCueDeckProps> = ({
     <div className="digital-divider" />
 
     {/* Lower ~44%: Spectrum-Matched Digital DJ Cue Pads + Subordinate Utility Keys */}
-    <div className="px-2.5 py-2 flex flex-col gap-1.5 shrink-0">
+    <div data-coach="quiz-cue" className="px-2.5 py-2 flex flex-col gap-1.5 shrink-0">
       <div className="flex items-center justify-between px-0.5">
         <span className="text-[9.5px] font-black tracking-wider text-sky-200/80 uppercase">
           {t.djCueSectionLabel}
@@ -1017,6 +1017,7 @@ export const DigitalQuizCueDeck: React.FC<DigitalQuizCueDeckProps> = ({
               type="button"
               disabled={isRevealed || isLocked || isPassed}
               onClick={() => onSelectClipStage(idx)}
+              data-coach={isNext ? 'quiz-extend-next' : undefined}
               className={`py-1.5 px-1 flex flex-col items-center justify-center leading-tight cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
                 isCurrent
                   ? 'digital-seg-btn-active'
@@ -1181,7 +1182,7 @@ export const DigitalQuizOptionsDeck: React.FC<DigitalQuizOptionsDeckProps> = ({
   };
 
   return (
-    <div className="digital-faceplate w-full h-full flex flex-col justify-between overflow-hidden">
+    <div data-tour="setup-deck" className="digital-faceplate w-full h-full flex flex-col justify-between overflow-hidden">
       {/* Top OLED Telemetry Bar (Clean, Zero extra tags, Zero overlap on 390px!) */}
       <div className="px-2.5 sm:px-3 py-1.5 flex items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
@@ -1296,6 +1297,7 @@ export const DigitalQuizOptionsDeck: React.FC<DigitalQuizOptionsDeckProps> = ({
               <button
                 type="button"
                 onClick={onNextQuestion}
+                data-coach="quiz-next"
                 className="digital-primary-btn flex-1 h-[38px] px-3 rounded-[6px] text-xs sm:text-[13.5px] font-black tracking-wide inline-flex items-center justify-center cursor-pointer min-w-0"
               >
                 <span className="truncate">
@@ -1307,7 +1309,10 @@ export const DigitalQuizOptionsDeck: React.FC<DigitalQuizOptionsDeckProps> = ({
             )}
           </div>
         ) : (
-          <div className="digital-well h-[32px] rounded-[6px] px-3 flex items-center justify-between gap-2 text-[10.5px] font-mono">
+          <div
+            data-coach="quiz-options-footer"
+            className="digital-well h-[32px] rounded-[6px] px-3 flex items-center justify-between gap-2 text-[10.5px] font-mono"
+          >
             <span className="text-[#6ee7ff] font-bold tracking-wider truncate">
               {clipSec}{t.secondsUnit} · {t.ptsForCorrect(clipPoints)}
             </span>
@@ -1602,7 +1607,7 @@ export const DigitalResultLeft: React.FC<DigitalResultLeftProps> = ({
           </div>
         </div>
 
-        <div className="w-full sm:w-auto grid grid-cols-2 sm:flex items-center gap-1.5 shrink-0">
+        <div data-coach="result-actions" className="w-full sm:w-auto grid grid-cols-2 sm:flex items-center gap-1.5 shrink-0">
           <button
             type="button"
             onClick={() => onOpenLeaderboard(submittedRank === null)}

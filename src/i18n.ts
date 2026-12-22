@@ -416,6 +416,31 @@ export interface UiStrings {
     ptsUnit: string;
     gotItBtn: string;
   };
+  welcomeModal: {
+    title: string;
+    quizTag: string;
+    quizDesc: string;
+    jukeboxTag: string;
+    jukeboxDesc: string;
+    playNowBtn: string;
+    tourBtn: string;
+    closeLabel: string;
+  };
+  lobbyTour3Steps: {
+    targetId: string;
+    pill: string;
+    title: string;
+    desc: string;
+  }[];
+  coachBubbles: {
+    gotIt: string;
+    quiz_q1_cue: { tag: string; message: string };
+    quiz_q1_reveal: { tag: string; message: string };
+    quiz_q2_controls: { tag: string; message: string };
+    hesitate_extend: { tag: string; message: string };
+    result_rank_share: { tag: string; message: string };
+    first_arch_knock: { tag: string; message: string };
+  };
 }
 
 export function localizeDisplayTalent(raw: string, lang: UiLang): string {
@@ -659,13 +684,13 @@ export const TRANSLATIONS: Record<UiLang, UiStrings> = {
         desc: '推桿切換原創／全部／翻唱，中間按鍵可選配加入多人合唱曲，右側 Oshi 可鎖定單一成員專場。',
       },
       {
-        targetId: 'click-selectors',
+        targetId: 'knobs',
         pill: '點擊式條件設定',
         title: '一鍵選擇組合、題數、限時、年份與定位',
         desc: '直接點擊按鍵就能調整期數組合、題數、限時、發行年份與人聲定位；「人聲精華」會直切副歌人聲，避免翻唱前奏雷同。',
       },
       {
-        targetId: 'start-sticky',
+        targetId: 'start',
         pill: '開始猜歌挑戰',
         title: '按下開始遊戲進入 DJ 盤答題',
         desc: '底部隨時顯示目前題庫數量。進入答題後可點擊 DJ 唱片播放／暫停、在盤旁延長 3 秒／5 秒，並支援鍵盤快答。',
@@ -774,6 +799,63 @@ export const TRANSLATIONS: Record<UiLang, UiStrings> = {
       wrongTimeoutLabel: '答錯選項 / 超過作答限時',
       ptsUnit: '分',
       gotItBtn: '知道了！',
+    },
+    welcomeModal: {
+      title: 'Who’s COVER?｜猜歌挑戰 × 點唱機',
+      quizTag: '主要功能 · 1 秒猜歌挑戰',
+      quizDesc: '聽 1 秒副歌猜 hololive & HOLOSTARS 原創與翻唱曲，支援單人與 2–20 人派對。',
+      jukeboxTag: '次要功能 · 隨機黑膠點唱機',
+      jukeboxDesc: '不開局時也能當復古點唱機，隨時換片試聽並直連官方 YouTube MV。',
+      playNowBtn: '立即開猜',
+      tourBtn: '3 步認識機台',
+      closeLabel: '關閉',
+    },
+    lobbyTour3Steps: [
+      {
+        targetId: 'marquee',
+        pill: '隨機黑膠點唱機',
+        title: '待機就能試聽與看 MV',
+        desc: '上方可隨時播／停、換片並直連原曲 YouTube MV；點擊下方黑膠唱盤也能即時控制播放。',
+      },
+      {
+        targetId: 'setup-deck',
+        pill: '模式與題庫設定',
+        title: '切換單人／派對與推角題庫',
+        desc: '可切 Solo 或 2–20 人派對房，自由篩選品牌、原創／翻唱、組合、Oshi 推角、題數與限時。',
+      },
+      {
+        targetId: 'start',
+        pill: '一鍵開戰',
+        title: '按「開始遊戲」進 DJ 盤答題',
+        desc: '首局前 3 題已安排高人氣經典名曲熱身，進場後還會於按鍵旁即時提示延長與快捷鍵用法。',
+      },
+    ],
+    coachBubbles: {
+      gotIt: '知道了',
+      quiz_q1_cue: {
+        tag: 'DJ 盤與延長',
+        message: '點唱片重播；聽不出可點「延長」聽 3 秒 (+10)／5 秒 (+3)。',
+      },
+      quiz_q1_reveal: {
+        tag: '揭曉與續播',
+        message: '揭曉後會續播完整副歌並顯示 MV，按「下一題」或 Enter 繼續。',
+      },
+      quiz_q2_controls: {
+        tag: '快答與跳過',
+        message: '電腦可用 A–D 快答、Space 重播、→ 延長，或點跳過揭曉 (-5)。',
+      },
+      hesitate_extend: {
+        tag: '延長片段提示',
+        message: '聽不出來？點這裡延長至 3 秒更好猜。',
+      },
+      result_rank_share: {
+        tag: '排行與分享卡',
+        message: '可依目前條件登錄全球排行榜，或一鍵生成成績圖卡分享。',
+      },
+      first_arch_knock: {
+        tag: '隱藏機構',
+        message: '連敲右上拱門 4 下可切換隱藏復古機械面板！',
+      },
     },
   },
   EN: {
@@ -995,13 +1077,13 @@ export const TRANSLATIONS: Record<UiLang, UiStrings> = {
         desc: 'Slide between Original / All / Cover, toggle optional multi-talent Collabs, or pick a specific Oshi.',
       },
       {
-        targetId: 'click-selectors',
+        targetId: 'knobs',
         pill: '1-Click Game Options',
         title: 'Pick Unit, Rounds, Timer, Year & Cue',
         desc: 'Click directly to set unit, rounds, timer, year range, and Smart Vocal Cue—no knob-cycling needed.',
       },
       {
-        targetId: 'start-sticky',
+        targetId: 'start',
         pill: 'Start Challenge',
         title: 'Press Start Game to Enter DJ Turntable Quiz',
         desc: 'Your matched song count stays pinned at the bottom. In-game, tap the DJ platter to play/pause and unlock 3s/5s cues.',
@@ -1110,6 +1192,63 @@ export const TRANSLATIONS: Record<UiLang, UiStrings> = {
       wrongTimeoutLabel: 'Wrong Answer / Time Out',
       ptsUnit: 'pts',
       gotItBtn: 'Got it!',
+    },
+    welcomeModal: {
+      title: "Who's COVER?｜Song Quiz × Jukebox",
+      quizTag: 'PRIMARY · 1-Second Song Quiz',
+      quizDesc: 'Guess hololive & HOLOSTARS originals and covers from 1s vocal clips—Solo or 2–20 player Party.',
+      jukeboxTag: 'SECONDARY · Random Vinyl Jukebox',
+      jukeboxDesc: 'Spin random tracks on the 45 RPM deck anytime in lobby and jump straight to official YouTube MVs.',
+      playNowBtn: 'Play Now',
+      tourBtn: '3-Step Quick Tour',
+      closeLabel: 'Close',
+    },
+    lobbyTour3Steps: [
+      {
+        targetId: 'marquee',
+        pill: 'Random Jukebox',
+        title: 'Preview Tracks & Open YouTube MVs',
+        desc: 'Play, swap tracks, or open official MVs here anytime—tap the vinyl platter below to play or pause.',
+      },
+      {
+        targetId: 'setup-deck',
+        pill: 'Quiz & Party Setup',
+        title: 'Customize Solo, Party & Oshi Filters',
+        desc: 'Switch Solo or 2–20 player Party, and filter by brand, original/cover, unit, Oshi, count, and timer.',
+      },
+      {
+        targetId: 'start',
+        pill: 'Start Challenge',
+        title: 'Hit Start to Launch the DJ Quiz',
+        desc: 'Your first 3 tracks start with iconic hits, with quick inline pointers for extend pads and shortcuts.',
+      },
+    ],
+    coachBubbles: {
+      gotIt: 'Got it',
+      quiz_q1_cue: {
+        tag: 'DJ Disc & Extend',
+        message: 'Tap disc to replay, or press Extend for 3s (+10) / 5s (+3).',
+      },
+      quiz_q1_reveal: {
+        tag: 'Chorus & Next',
+        message: 'Full chorus keeps playing on reveal—tap Next or Enter to continue.',
+      },
+      quiz_q2_controls: {
+        tag: 'Shortcuts & Skip',
+        message: 'Keys: A–D answer, Space replay, → extend, or Skip to reveal (-5).',
+      },
+      hesitate_extend: {
+        tag: 'Need More?',
+        message: 'Unsure? Tap here to extend the clip to 3s.',
+      },
+      result_rank_share: {
+        tag: 'Rankings & Share',
+        message: 'Post your score to global rankings or generate a shareable card.',
+      },
+      first_arch_knock: {
+        tag: 'Hidden Deck',
+        message: 'Knock the top-right clamp 4x to toggle the retro analog deck!',
+      },
     },
   },
   JP: {
@@ -1331,13 +1470,13 @@ export const TRANSLATIONS: Record<UiLang, UiStrings> = {
         desc: 'スライダーでオリ曲／すべて／歌みたを切替。中央ボタンでコラボ曲を追加、右の Oshi から単一メンバー専属も遊べます。',
       },
       {
-        targetId: 'click-selectors',
+        targetId: 'knobs',
         pill: 'ワンクリック詳細設定',
         title: 'ユニット・問題数・制限時間・公開年・位置',
         desc: '各ボタンをクリックして直接選択できます。「ボーカルサビ」はサビ付近から再生し、カバー曲のイントロ被りを防ぎます。',
       },
       {
-        targetId: 'start-sticky',
+        targetId: 'start',
         pill: 'クイズ開始',
         title: 'ゲーム開始でDJターンテーブル画面へ',
         desc: '下部バーに対象曲数を常時表示。回答画面ではDJ盤タップで再生／停止、横のパッドで3秒／5秒延長ができます。',
@@ -1446,6 +1585,63 @@ export const TRANSLATIONS: Record<UiLang, UiStrings> = {
       wrongTimeoutLabel: '不正解 / 時間切れ',
       ptsUnit: 'pt',
       gotItBtn: 'わかった！',
+    },
+    welcomeModal: {
+      title: 'Who’s COVER?｜イントロクイズ × ジュークボックス',
+      quizTag: 'メイン · 1秒イントロクイズ',
+      quizDesc: 'ホロライブ＆ホロスターズの原曲・歌ってみたを1秒で早当て。ソロも2〜20人パーティーも対応。',
+      jukeboxTag: 'サブ · ランダムレコード試聴',
+      jukeboxDesc: '待機中は45 RPMジュークボックスとしてランダム再生＆公式YouTube MVへ直リンク。',
+      playNowBtn: 'すぐ始める',
+      tourBtn: '3ステップ機台案内',
+      closeLabel: '閉じる',
+    },
+    lobbyTour3Steps: [
+      {
+        targetId: 'marquee',
+        pill: 'ランダム試聴＆MV',
+        title: '待機中もランダム再生＆MV視聴',
+        desc: '上で再生・曲変更・YouTube MV直リンクが可能。下のレコード盤タップでも再生／停止できます。',
+      },
+      {
+        targetId: 'setup-deck',
+        pill: '出題・パーティー設定',
+        title: 'ソロ／パーティーや推し専属を設定',
+        desc: 'ソロまたは2〜20人パーティーを選び、ブランド・原曲／カバー・期生・推し・問題数を調整できます。',
+      },
+      {
+        targetId: 'start',
+        pill: 'クイズ開始',
+        title: 'スタートでDJ盤クイズへ',
+        desc: '初回1〜3問目は有名曲からスタート。回答画面でも延長やショートカットをその場で案内します。',
+      },
+    ],
+    coachBubbles: {
+      gotIt: '了解',
+      quiz_q1_cue: {
+        tag: 'DJ盤と延長',
+        message: '盤タップで再再生。迷ったら延長で3秒(+10)／5秒(+3)聴けます。',
+      },
+      quiz_q1_reveal: {
+        tag: 'サビ再生と次へ',
+        message: '正解後はサビをそのまま再生。「次へ」かEnterで次の問題へ。',
+      },
+      quiz_q2_controls: {
+        tag: 'ショートカット',
+        message: 'A–Dで回答、Spaceで再再生、→で延長、スキップ(-5)も使えます。',
+      },
+      hesitate_extend: {
+        tag: '延長ヒント',
+        message: '分からない時はここを押して3秒に延長できます。',
+      },
+      result_rank_share: {
+        tag: 'ランキング＆シェア',
+        message: 'この条件で世界ランキングに登録したり、成績カードを共有できます。',
+      },
+      first_arch_knock: {
+        tag: '隠しパネル',
+        message: '右上金具を4回ノックすると復古アナログ盤に切り替えられます！',
+      },
     },
   },
   ID: {
@@ -1667,13 +1863,13 @@ export const TRANSLATIONS: Record<UiLang, UiStrings> = {
         desc: 'Geser untuk Orisinal / Semua / Cover, tombol tengah untuk kolab, dan Oshi di kanan untuk satu talent.',
       },
       {
-        targetId: 'click-selectors',
+        targetId: 'knobs',
         pill: 'Pilihan 1-Klik',
         title: 'Pilih Unit, Soal, Waktu, Tahun & Cue',
         desc: 'Klik langsung tombol pilihan untuk mengatur unit, jumlah soal, timer, tahun, dan Cue Vokal.',
       },
       {
-        targetId: 'start-sticky',
+        targetId: 'start',
         pill: 'Mulai Game',
         title: 'Tekan Mulai Game untuk Masuk Meja DJ',
         desc: 'Jumlah lagu yang cocok selalu tampil di bawah. Saat main, ketuk piringan DJ untuk putar/jeda dan perpanjang klip 3d/5d.',
@@ -1782,6 +1978,63 @@ export const TRANSLATIONS: Record<UiLang, UiStrings> = {
       wrongTimeoutLabel: 'Jawaban Salah / Waktu Habis',
       ptsUnit: 'poin',
       gotItBtn: 'Mengerti!',
+    },
+    welcomeModal: {
+      title: "Who's COVER?｜Kuis Lagu × Jukebox",
+      quizTag: 'UTAMA · Kuis Tebak Lagu 1 Detik',
+      quizDesc: 'Tebak lagu orisinal & cover hololive / HOLOSTARS dari klip 1d—Solo atau Pesta 2–20 pemain.',
+      jukeboxTag: 'SEKUNDER · Jukebox Piringan Acak',
+      jukeboxDesc: 'Putar lagu acak di pemutar 45 RPM kapan saja dan buka MV resmi YouTube langsung.',
+      playNowBtn: 'Main Sekarang',
+      tourBtn: 'Tur Cepat 3 Langkah',
+      closeLabel: 'Tutup',
+    },
+    lobbyTour3Steps: [
+      {
+        targetId: 'marquee',
+        pill: 'Jukebox Acak & MV',
+        title: 'Putar Pratinjau & Buka YouTube MV',
+        desc: 'Putar, ganti lagu, atau buka MV resmi di sini—ketuk piringan di bawah untuk putar/jeda cepat.',
+      },
+      {
+        targetId: 'setup-deck',
+        pill: 'Pengaturan Kuis',
+        title: 'Atur Solo, Pesta & Filter Oshi',
+        desc: 'Pilih Solo atau Pesta 2–20 pemain, lalu filter brand, orisinal/cover, unit, Oshi, soal, dan timer.',
+      },
+      {
+        targetId: 'start',
+        pill: 'Mulai Kuis',
+        title: 'Tekan Mulai untuk Masuk Piringan DJ',
+        desc: '3 soal pertama memakai lagu populer, lengkap dengan petunjuk singkat di sebelah tombol saat bermain.',
+      },
+    ],
+    coachBubbles: {
+      gotIt: 'Mengerti',
+      quiz_q1_cue: {
+        tag: 'Piringan & Perpanjang',
+        message: 'Ketuk piringan untuk ulangi, atau Perpanjang ke 3d (+10) / 5d (+3).',
+      },
+      quiz_q1_reveal: {
+        tag: 'Reff & Lanjut',
+        message: 'Reff terus diputar saat terbuka—ketuk Lanjut atau Enter untuk soal berikutnya.',
+      },
+      quiz_q2_controls: {
+        tag: 'Pintasan & Lewati',
+        message: 'Keyboard: A–D jawab, Space ulangi, → perpanjang, atau Lewati (-5).',
+      },
+      hesitate_extend: {
+        tag: 'Butuh Lebih Lama?',
+        message: 'Ragu? Ketuk di sini untuk perpanjang klip ke 3d.',
+      },
+      result_rank_share: {
+        tag: 'Peringkat & Kartu',
+        message: 'Catat skormu ke papan peringkat global atau buat kartu skor untuk dibagikan.',
+      },
+      first_arch_knock: {
+        tag: 'Panel Rahasia',
+        message: 'Ketuk penjepit kanan atas 4x untuk membuka panel analog retro!',
+      },
     },
   },
 };

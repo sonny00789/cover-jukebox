@@ -79,7 +79,19 @@ import { BeatSpectrumMonitor } from './components/BeatSpectrumMonitor';
 import { FlipCountdownClock } from './components/FlipCountdownClock';
 import { RulesModal } from './components/RulesModal';
 import { SpotlightTour } from './components/SpotlightTour';
+import { WelcomeChoiceModal } from './components/WelcomeChoiceModal';
+import { AnchoredCoachBubble } from './components/AnchoredCoachBubble';
 import { WhosCoverIntro } from './components/WhosCoverIntro';
+import {
+  applyFirstGameGuaranteeSeed,
+  buildReplacementQuestion,
+  isFirstGameDone,
+  markCoachHintSeen,
+  markFirstGameDone,
+  markWelcomeDone,
+  shouldShowWelcomeOnLoad,
+  type CoachHintId,
+} from './ftue';
 import {
   DigitalGuideDeck,
   DigitalLeaderboardModal,
@@ -359,20 +371,25 @@ export default function App() {
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
 
-  // View & modals (3-State Mechanical Jukebox Flow: standby -> lobby -> playing -> result)
-  const [screen, setScreen] = useState<'standby' | 'lobby' | 'party_room' | 'playing' | 'result'>('standby');
+  // View & modals (Context-in-Place Hybrid Onboarding: Lobby -> Welcome Split Card -> 3-Step Spatial Spotlight + In-Quiz Anchored Bubbles)
+  const [screen, setScreen] = useState<'standby' | 'lobby' | 'party_room' | 'playing' | 'result'>('lobby');
   const screenRef = useRef(screen);
   screenRef.current = screen;
   const [playMode, setPlayMode] = useState<'solo' | 'party'>('solo');
   const playModeRef = useRef(playMode);
   playModeRef.current = playMode;
   const [showRules, setShowRules] = useState(false);
-  // Always force SpotlightTour open on every page visit (unless joining a Party room directly via ?room= link)
-  const [showTour, setShowTour] = useState<boolean>(() => {
+  // First-visit compact Welcome Split-Intent Card (shown strictly ONCE on first visit, never blocks returning players or ?room= joins)
+  const [showWelcomeModal, setShowWelcomeModal] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
-    return !new URLSearchParams(window.location.search).get('room');
+    return shouldShowWelcomeOnLoad(window.location.search);
   });
+  // Optional 3-Step Spatial Spotlight Tour (triggered from Welcome "3-Step Tour" OR top Guide button)
+  const [showTour, setShowTour] = useState<boolean>(false);
   const [tourStep, setTourStep] = useState(0);
+  // Contextual element-anchored Just-In-Time Coach Bubbles (once-per-player, persisted in localStorage)
+  const [activeCoachHint, setActiveCoachHint] = useState<CoachHintId | null>(null);
+  const coachHintTimerRef = useRef<number | null>(null);
   // Dual parallel jukebox architecture (Infinite 4-click top-right clamp toggle: B <-> A <-> B <-> ...):
   //  - 'B' (default): Modern Digital Hi-Fi Player UX (3-stage flow + Spectrum-matched OLED bays)
   //  - 'A': Authentic mechanical CNC jukebox (upgraded knob popovers + 100% identical quiz fairness rules!)
@@ -825,6 +842,103 @@ export default function App() {
     }
   }, [catalog, screen, showIntro]);
 
+  const dismissCoachHint = () => {
+    if (coachHintTimerRef.current) {
+      window.clearTimeout(coachHintTimerRef.current);
+      coachHintTimerRef.current = null;
+    }
+    setActiveCoachHint(null);
+  };
+
+  const triggerCoachHint = (id: CoachHintId, durationMs = 8500) => {
+    if (!markCoachHintSeen(id)) return;
+    if (coachHintTimerRef.current) {
+      window.clearTimeout(coachHintTimerRef.current);
+      coachHintTimerRef.current = null;
+    }
+    setActiveCoachHint(id);
+    if (durationMs > 0) {
+      coachHintTimerRef.current = window.setTimeout(() => {
+        coachHintTimerRef.current = null;
+        setActiveCoachHint((cur) => (cur === id ? null : cur));
+      }, durationMs);
+    }
+  };
+
+  useEffect(() => {
+    return () => {
+      if (coachHintTimerRef.current) window.clearTimeout(coachHintTimerRef.current);
+    };
+  }, []);
+
+  // In-Quiz Contextual Bubble #1 (Q1 cue & extend): fires once on player's very first Q1 right beside the DJ cue deck
+  useEffect(() => {
+    if (screen !== 'playing' || currentIndex !== 0 || isRevealed || isSwapping || showIntro) return;
+    const tid = window.setTimeout(() => {
+      if (screenRef.current === 'playing' && currentIndexRef.current === 0 && !isRevealedRef.current) {
+        triggerCoachHint('quiz_q1_cue', 9000);
+      }
+    }, 450);
+    return () => window.clearTimeout(tid);
+  }, [screen, currentIndex, isRevealed, isSwapping, showIntro]);
+
+  // In-Quiz Contextual Bubble #2 (Q1 reveal -> Next): fires once on player's very first reveal right beside the Next button
+  useEffect(() => {
+    if (screen !== 'playing' || currentIndex !== 0 || !isRevealed || showIntro) return;
+    const tid = window.setTimeout(() => {
+      if (screenRef.current === 'playing' && currentIndexRef.current === 0 && isRevealedRef.current) {
+        triggerCoachHint('quiz_q1_reveal', 8000);
+      }
+    }, 280);
+    return () => window.clearTimeout(tid);
+  }, [screen, currentIndex, isRevealed, showIntro]);
+
+  // In-Quiz Contextual Bubble #3 (Q2 shortcuts & skip): fires once on player's very first Q2 right beside the options footer
+  useEffect(() => {
+    if (screen !== 'playing' || currentIndex !== 1 || isRevealed || isSwapping || showIntro) return;
+    const tid = window.setTimeout(() => {
+      if (screenRef.current === 'playing' && currentIndexRef.current === 1 && !isRevealedRef.current) {
+        triggerCoachHint('quiz_q2_controls', 8500);
+      }
+    }, 450);
+    return () => window.clearTimeout(tid);
+  }, [screen, currentIndex, isRevealed, isSwapping, showIntro]);
+
+  // In-Quiz Contextual Bubble #4 (hesitate_extend): if player hesitates >= 6.5s on a later 1s question (Q3+), point directly to Extend 3s
+  useEffect(() => {
+    if (
+      screen !== 'playing' ||
+      currentIndex < 2 ||
+      isRevealed ||
+      isSwapping ||
+      clipStage !== 0 ||
+      showIntro
+    ) {
+      return;
+    }
+    const tid = window.setTimeout(() => {
+      if (
+        screenRef.current === 'playing' &&
+        !isRevealedRef.current &&
+        clipStageRef.current === 0
+      ) {
+        triggerCoachHint('hesitate_extend', 6500);
+      }
+    }, 6500);
+    return () => window.clearTimeout(tid);
+  }, [screen, currentIndex, isRevealed, isSwapping, clipStage, showIntro]);
+
+  // Result Screen Contextual Bubble #5 (Rankings & Share Card): fires once on player's first Result screen
+  useEffect(() => {
+    if (screen !== 'result' || showIntro) return;
+    const tid = window.setTimeout(() => {
+      if (screenRef.current === 'result') {
+        triggerCoachHint('result_rank_share', 8500);
+      }
+    }, 550);
+    return () => window.clearTimeout(tid);
+  }, [screen, showIntro]);
+
   // Global first-gesture mobile/desktop audio unlock: if the browser blocked initial autoplay after intro,
   // the user's VERY FIRST real tap (NOT a vertical scroll drag!) starts sound immediately (no Pause->Play dance!).
   useEffect(() => {
@@ -986,6 +1100,7 @@ export default function App() {
 
     if (nextIdx >= qs.length) {
       setIsSwapping(false);
+      dismissCoachHint();
       setResultRightTab(playModeRef.current === 'party' ? 'standings' : 'setlist');
       screenRef.current = 'result';
       setScreen('result');
@@ -1000,6 +1115,7 @@ export default function App() {
       return;
     }
 
+    dismissCoachHint();
     currentIndexRef.current = nextIdx;
     clipStageRef.current = 0;
     isRevealedRef.current = false;
@@ -1049,8 +1165,16 @@ export default function App() {
     const curQs = questionsRef.current;
     const curQ = curQs[idx];
     if (!curQ || curQ.answer.id !== expectedVideoId) return false;
+    const curOptionIds = new Set(curQ.options.map((o) => o.id));
+    const otherAnswerIds = new Set(curQs.map((q) => q.answer.id));
     const rawPool = backupPoolRef.current;
-    const nextIdxInPool = rawPool.findIndex((s) => !badVideoIdsRef.current.has(s.id));
+    // Prefer a fresh backup not already shown as a distractor or another question's answer
+    let nextIdxInPool = rawPool.findIndex(
+      (s) => !badVideoIdsRef.current.has(s.id) && !curOptionIds.has(s.id) && !otherAnswerIds.has(s.id)
+    );
+    if (nextIdxInPool < 0) {
+      nextIdxInPool = rawPool.findIndex((s) => !badVideoIdsRef.current.has(s.id));
+    }
     if (nextIdxInPool < 0) return false;
 
     const nextSong = rawPool[nextIdxInPool];
@@ -1058,13 +1182,33 @@ export default function App() {
     backupPoolRef.current = remainingPool;
     setBackupPool(remainingPool);
 
-    const distractors = curQ.options.filter(
-      (o) => o.id !== curQ.answer.id && o.id !== nextSong.id
+    const activeSettings = settingsRef.current;
+    const catSongs = catalogRef.current?.songs ?? [];
+    const sameTalentPool = activeSettings.talentFilter
+      ? catSongs.filter(
+          (s) => s.talent === activeSettings.talentFilter && (!s.isCollab || activeSettings.includeCollabs)
+        )
+      : [];
+    const sameGenPool = activeSettings.genFilter
+      ? catSongs.filter(
+          (s) =>
+            s.gen === activeSettings.genFilter &&
+            (!s.isCollab || activeSettings.includeCollabs) &&
+            (activeSettings.branch === 'ALL' || s.branch === activeSettings.branch)
+        )
+      : [];
+    const branchFallback = catSongs.filter(
+      (s) =>
+        (!s.isCollab || activeSettings.includeCollabs) &&
+        (activeSettings.branch === 'ALL' || s.branch === activeSettings.branch)
     );
-    const replacementQ: QuizQuestion = {
-      answer: nextSong,
-      options: shuffle([nextSong, ...distractors.slice(0, 3)]),
-    };
+    const replacementQ = buildReplacementQuestion(
+      curQ,
+      nextSong,
+      [remainingPool, sameTalentPool, sameGenPool, branchFallback, catSongs],
+      badVideoIdsRef.current,
+      shuffle
+    );
 
     const updatedQs = [...curQs];
     updatedQs[idx] = replacementQ;
@@ -1300,10 +1444,13 @@ export default function App() {
     showLeaderboardModal,
   ]);
 
-  const buildQuiz = (): { qs: QuizQuestion[]; backups: CoverSong[] } | null => {
+  const buildQuiz = (useFirstGameSeed = false): { qs: QuizQuestion[]; backups: CoverSong[] } | null => {
     if (!catalog || filteredSongs.length < 4) return null;
     const cleanFiltered = filteredSongs.filter((s) => !badVideoIdsRef.current.has(s.id));
-    const pool = shuffle(cleanFiltered.length >= 4 ? cleanFiltered : filteredSongs);
+    let pool = shuffle(cleanFiltered.length >= 4 ? cleanFiltered : filteredSongs);
+    if (useFirstGameSeed) {
+      pool = applyFirstGameGuaranteeSeed(pool, uiLangRef.current, badVideoIdsRef.current, 3);
+    }
     const count = Math.min(settings.questionCount, pool.length);
     const chosen = pool.slice(0, count);
     const backups = pool.slice(count);
@@ -1369,8 +1516,14 @@ export default function App() {
   };
 
   const startSoloGame = () => {
-    const built = buildQuiz();
+    const useGuaranteeSeed = !isFirstGameDone();
+    const built = buildQuiz(useGuaranteeSeed);
     if (!built) return;
+    markWelcomeDone();
+    markFirstGameDone();
+    setShowWelcomeModal(false);
+    setShowTour(false);
+    dismissCoachHint();
     setAudioPlayBlocked(false);
     setCurrentRunId(`run_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`);
     setSubmittedLbRun(null);
@@ -1442,6 +1595,7 @@ export default function App() {
 
   const handleAnswer = (songId: string | null, reason?: 'skip' | 'timeout') => {
     if (isRevealed || !currentQuestion) return;
+    dismissCoachHint();
     setChosenId(songId);
     setIsRevealed(true);
 
@@ -1532,6 +1686,7 @@ export default function App() {
 
   const handleExtendClip = () => {
     if (isRevealed || clipStage >= CLIP_STAGES.length - 1) return;
+    dismissCoachHint();
     const nextStage = clipStage + 1;
     setClipStage(nextStage);
     playCurrentClip(nextStage, false);
@@ -1540,6 +1695,7 @@ export default function App() {
   const handleSelectClipStage = (stageIdx: number) => {
     // Strictly identical sequential progression (1s -> 3s -> 5s) across BOTH Version A & Version B for 100% fairness!
     if (isRevealed || stageIdx < clipStage || stageIdx > clipStage + 1 || stageIdx >= CLIP_STAGES.length) return;
+    dismissCoachHint();
     setClipStage(stageIdx);
     playCurrentClip(stageIdx, false);
   };
@@ -2045,6 +2201,9 @@ export default function App() {
     if (!isHost) return;
     const built = buildQuiz();
     if (!built) return;
+    markWelcomeDone();
+    setShowWelcomeModal(false);
+    dismissCoachHint();
     setAudioPlayBlocked(false);
     setCurrentRunId(`run_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`);
     setSubmittedLbRun(null);
@@ -2118,6 +2277,7 @@ export default function App() {
     if (screen !== 'standby' && screen !== 'party_room' && screen !== 'lobby' && screen !== 'result') {
       engineRef.current?.stop();
     }
+    dismissCoachHint();
     clearHelloTimers();
     setIsRoomFull(false);
     if (transportRef.current) {
@@ -2240,6 +2400,9 @@ export default function App() {
     if (next < 4) {
       setFrameKnockCount(next);
       playKnockSound(next, sfxVol);
+      if (next === 1) {
+        triggerCoachHint('first_arch_knock', 5200);
+      }
       knockResetTimerRef.current = window.setTimeout(() => {
         setFrameKnockCount(0);
         setFrameKnockAnimKey(0);
@@ -3681,7 +3844,10 @@ export default function App() {
             {/* STATE 02: SETUP CONSOLE (B-Version Digital OR Authentic A-Version fb286f5 Mechanical Analog!) */}
             {effectiveScreen === 'lobby' &&
               (isVerA ? (
-                <div className="cnc-faceplate w-full h-full flex flex-col justify-between overflow-hidden">
+                <div
+                  data-tour={!isDetachingOverlay ? 'setup-deck' : undefined}
+                  className="cnc-faceplate w-full h-full flex flex-col justify-between overflow-hidden"
+                >
                   <span aria-hidden="true" className="pointer-events-none absolute top-1.5 left-1.5 w-[5px] h-[5px] rounded-full bg-slate-700 border border-slate-900 shadow-[0_0.5px_0_rgba(255,255,255,0.65)]" />
                   <span aria-hidden="true" className="pointer-events-none absolute top-1.5 right-1.5 w-[5px] h-[5px] rounded-full bg-slate-700 border border-slate-900 shadow-[0_0.5px_0_rgba(255,255,255,0.65)]" />
                   <span aria-hidden="true" className="pointer-events-none absolute bottom-1.5 left-1.5 w-[5px] h-[5px] rounded-full bg-slate-700 border border-slate-900 shadow-[0_0.5px_0_rgba(255,255,255,0.65)]" />
@@ -4480,6 +4646,18 @@ export default function App() {
   // While detaching, base renders oppositeVersion underneath while detachingOverlay holds ONLY the dropping current version!
   const effectiveBaseVersion: 'A' | 'B' = isLayeredDetachActive ? oppositeVersion : jukeboxVersion;
 
+  const coachTargetConfig: Record<
+    CoachHintId,
+    { selector: string; placement: 'top' | 'bottom' | 'left' | 'right' }
+  > = {
+    quiz_q1_cue: { selector: '[data-coach="quiz-cue"]', placement: 'top' },
+    quiz_q1_reveal: { selector: '[data-coach="quiz-next"]', placement: 'bottom' },
+    quiz_q2_controls: { selector: '[data-coach="quiz-options-footer"]', placement: 'bottom' },
+    hesitate_extend: { selector: '[data-coach="quiz-extend-next"]', placement: 'top' },
+    result_rank_share: { selector: '[data-coach="result-actions"]', placement: 'bottom' },
+    first_arch_knock: { selector: '[data-tour="marquee"]', placement: 'bottom' },
+  };
+
   return (
     <div className="studio-stage flex flex-col items-center justify-start lg:justify-center px-2.5 sm:px-4 py-2 sm:py-2 overflow-x-clip">
       {/* Who's COVER? Obsidian Vinyl Prism Opening Motion-Logo Splash + CNC Skip Key */}
@@ -4519,9 +4697,9 @@ export default function App() {
 
       {/* ==================== DETACHED TOP-LEFT & TOP-RIGHT CORNER HEADER (Centered on Mobile, Split on Desktop) ==================== */}
       <header className="w-full max-w-[1180px] flex flex-col md:flex-row md:flex-wrap items-center justify-center md:justify-between gap-2 px-1 sm:px-2 mb-2 z-30">
-        {/* Mobile: Centered | Desktop (md+): Top-Left (returns to State 1 Standby Preview) */}
+        {/* Mobile: Centered | Desktop (md+): Top-Left (returns to Main Setup Lobby) */}
         <button
-          onClick={leaveToStandby}
+          onClick={leaveToLobby}
           className="flex items-center justify-center group cursor-pointer shrink-0 overflow-visible"
           title="Who's COVER?｜hololive production song challenge"
           aria-label="Who's COVER?"
@@ -4533,51 +4711,36 @@ export default function App() {
           />
         </button>
 
-        {/* Center Slot (B-Version ONLY): Sleek 3-Stage Step Strip inside Header -> ZERO Cabinet Height Difference vs A-Version! */}
+        {/* Center Slot (B-Version ONLY): Streamlined 2-Stage Flow Strip (Zero static guide wall!) */}
         {jukeboxVersion === 'B' && (
           <div className="order-3 lg:order-none w-full lg:w-auto flex flex-wrap items-center justify-center gap-x-2 gap-y-1 px-2.5 py-1 rounded-[7px] bg-gradient-to-b from-[#0b1322] via-[#101c31] to-[#08101e] border border-sky-400/35 shadow-[inset_0_2px_6px_rgba(0,0,0,0.88)] text-[10.5px] sm:text-[11px] font-mono font-black tracking-wide">
             {(
               [
-                { id: 'standby', label: t.stepPreviewLabel },
-                { id: 'lobby', label: t.stepSetupLabel },
-                { id: 'playing', label: screen === 'result' ? t.stepResultLabel : t.stepPlayingLabel },
+                { id: 'lobby', label: t.stepSetupLabel.replace(/^02\s*/, '01 ') },
+                {
+                  id: 'playing',
+                  label:
+                    screen === 'result'
+                      ? t.stepResultLabel.replace(/^04\s*/, '02 ')
+                      : t.stepPlayingLabel.replace(/^03\s*/, '02 '),
+                },
               ] as const
             ).map((step, i) => {
               const isActive =
-                (step.id === 'standby' && screen === 'standby') ||
-                (step.id === 'lobby' && (screen === 'lobby' || screen === 'party_room')) ||
+                (step.id === 'lobby' && (screen === 'lobby' || screen === 'party_room' || screen === 'standby')) ||
                 (step.id === 'playing' && (screen === 'playing' || screen === 'result'));
-              const isDone =
-                (step.id === 'standby' && screen !== 'standby') ||
-                (step.id === 'lobby' && (screen === 'playing' || screen === 'result'));
-              const canJump =
-                screen !== 'playing' &&
-                ((step.id === 'standby' && screen !== 'standby') ||
-                  (step.id === 'lobby' && screen === 'standby'));
-              const handleStepClick = () => {
-                if (step.id === 'standby') {
-                  leaveToStandby();
-                } else if (step.id === 'lobby') {
-                  setShowTour(false);
-                  setScreen('lobby');
-                }
-              };
+              const isDone = step.id === 'lobby' && (screen === 'playing' || screen === 'result');
+              const canJump = screen !== 'playing' && step.id === 'lobby' && screen !== 'lobby';
               return (
                 <React.Fragment key={step.id}>
                   {i > 0 && <span className="text-slate-600 select-none">›</span>}
                   {canJump ? (
                     <button
                       type="button"
-                      onClick={handleStepClick}
-                      className={`inline-flex items-center gap-1 whitespace-nowrap cursor-pointer hover:text-white transition ${
-                        isDone ? 'text-slate-300' : 'text-slate-400'
-                      }`}
+                      onClick={leaveToLobby}
+                      className="inline-flex items-center gap-1 whitespace-nowrap cursor-pointer text-slate-300 hover:text-white transition"
                     >
-                      <span
-                        className={`w-[5px] h-[5px] rounded-full shrink-0 ${
-                          isDone ? 'bg-emerald-400/80' : 'bg-slate-500'
-                        }`}
-                      />
+                      <span className="w-[5px] h-[5px] rounded-full shrink-0 bg-emerald-400/80" />
                       <span>{step.label}</span>
                     </button>
                   ) : (
@@ -4605,16 +4768,14 @@ export default function App() {
                 </React.Fragment>
               );
             })}
-            {screen !== 'standby' && (
+            {screen !== 'lobby' && screen !== 'standby' && (
               <button
                 type="button"
-                onClick={screen === 'lobby' ? leaveToStandby : leaveToLobby}
+                onClick={leaveToLobby}
                 className="ml-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-[5px] bg-[#162338] hover:bg-[#1f314d] border border-sky-400/45 text-[10px] font-black text-sky-100 whitespace-nowrap cursor-pointer transition"
               >
                 <ArrowLeft className="w-3 h-3 shrink-0" />
-                <span>
-                  {(screen === 'lobby' ? t.backToPreviewBtn : t.backToSetupBtn).replace(/^←\s*/, '')}
-                </span>
+                <span>{t.backToSetupBtn.replace(/^←\s*/, '')}</span>
               </button>
             )}
           </div>
@@ -4673,21 +4834,13 @@ export default function App() {
                 onClick={() => {
                   if (screen === 'playing') {
                     setShowRules(true);
-                  } else if (jukeboxVersion === 'A') {
-                    if (screen !== 'lobby') leaveToLobby();
-                    setTourStep(0);
-                    setShowTour(true);
                   } else {
-                    if (screen !== 'standby') leaveToStandby();
+                    if (screen !== 'lobby') leaveToLobby();
                     setTourStep(0);
                     setShowTour(true);
                   }
                 }}
-                className={`px-2.5 sm:px-3 py-1 rounded-[5px] text-[11px] sm:text-[12.5px] font-black whitespace-nowrap inline-flex items-center gap-1 cursor-pointer ${
-                  jukeboxVersion === 'B' && screen === 'standby'
-                    ? 'brand-glass-key brand-glass-cyan-active'
-                    : 'hw-key'
-                }`}
+                className="hw-key px-2.5 sm:px-3 py-1 rounded-[5px] text-[11px] sm:text-[12.5px] font-black whitespace-nowrap inline-flex items-center gap-1 cursor-pointer"
               >
                 <BookOpen className="w-3.5 h-3.5 shrink-0" />
                 <span>{t.guide}</span>
@@ -4761,14 +4914,57 @@ export default function App() {
         />
       )}
 
-      {/* ==================== FORCED INTERACTIVE SPOTLIGHT WALKTHROUGH (Opens on EVERY Visit!) ==================== */}
+      {/* ==================== FIRST-VISIT WELCOME SPLIT-INTENT CARD (Orientation + Choice) ==================== */}
+      {!showIntro &&
+        !partyEntryModal &&
+        !showTour &&
+        showWelcomeModal &&
+        screen === 'lobby' && (
+          <WelcomeChoiceModal
+            title={t.welcomeModal.title}
+            quizTag={t.welcomeModal.quizTag}
+            quizDesc={t.welcomeModal.quizDesc}
+            jukeboxTag={t.welcomeModal.jukeboxTag}
+            jukeboxDesc={t.welcomeModal.jukeboxDesc}
+            playNowBtn={t.welcomeModal.playNowBtn}
+            tourBtn={t.welcomeModal.tourBtn}
+            closeLabel={t.welcomeModal.closeLabel}
+            variant={jukeboxVersion === 'B' ? 'digital' : 'analog'}
+            onPlayNow={() => {
+              markWelcomeDone();
+              setShowWelcomeModal(false);
+              startSoloGame();
+            }}
+            onStartTour={() => {
+              markWelcomeDone();
+              setShowWelcomeModal(false);
+              setTourStep(0);
+              setShowTour(true);
+            }}
+            onDismiss={() => {
+              markWelcomeDone();
+              setShowWelcomeModal(false);
+              if (lobbyTrack && !isPlaying) {
+                engineRef.current?.playSmartClip(
+                  lobbyTrack.id,
+                  'vocal',
+                  lobbyTrack.type === 'cover',
+                  null,
+                  null,
+                  lobbyTrack.duration
+                );
+              }
+            }}
+          />
+        )}
+
+      {/* ==================== CONCISE 3-STEP SPATIAL SPOTLIGHT TOUR (Chameleon 72% Sweet Spot!) ==================== */}
       {!showIntro &&
         !partyEntryModal &&
         showTour &&
-        ((jukeboxVersion === 'B' && screen === 'standby') ||
-          (jukeboxVersion === 'A' && screen === 'lobby')) && (
+        screen === 'lobby' && (
           <SpotlightTour
-            steps={jukeboxVersion === 'B' ? t.standbyTourSteps : t.tourSteps}
+            steps={t.lobbyTour3Steps}
             stepIndex={tourStep}
             badgeLabel={t.tourBadge}
             prevLabel={t.tourPrev}
@@ -4778,6 +4974,22 @@ export default function App() {
             variant={jukeboxVersion === 'B' ? 'digital' : 'analog'}
             onStepChange={setTourStep}
             onFinish={finishTour}
+          />
+        )}
+
+      {/* ==================== NON-BLOCKING ELEMENT-ANCHORED CONTEXTUAL COACH BUBBLES ==================== */}
+      {!showIntro &&
+        !showWelcomeModal &&
+        !showTour &&
+        !partyEntryModal &&
+        activeCoachHint && (
+          <AnchoredCoachBubble
+            targetSelector={coachTargetConfig[activeCoachHint].selector}
+            preferredPlacement={coachTargetConfig[activeCoachHint].placement}
+            tag={t.coachBubbles[activeCoachHint].tag}
+            message={t.coachBubbles[activeCoachHint].message}
+            gotItLabel={t.coachBubbles.gotIt}
+            onDismiss={dismissCoachHint}
           />
         )}
 
