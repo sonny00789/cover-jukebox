@@ -32,6 +32,7 @@ import {
   AlertCircle,
   ChevronDown,
   BookOpen,
+  ScrollText,
   ArrowLeft,
 } from 'lucide-react';
 import type {
@@ -4848,7 +4849,7 @@ export default function App() {
             className="hidden sm:block w-[2px] h-[22px] rounded-full bg-gradient-to-r from-slate-900/70 via-slate-900/70 to-white/55 shrink-0"
           />
 
-          {/* 2 Chamfered Recessed-Slot Brushed-Chrome Physical Utility Keys (Guide + About) */}
+          {/* 3 Chamfered Recessed-Slot Brushed-Chrome Physical Utility Keys (Guide + Rules + About) */}
           <div className="flex items-center gap-1.5">
             <div className="hw-key-slot">
               <button
@@ -4862,7 +4863,7 @@ export default function App() {
                     setShowTour(true);
                   }
                 }}
-                className="hw-key px-2.5 sm:px-3 py-1 rounded-[5px] text-[11px] sm:text-[12.5px] font-black whitespace-nowrap inline-flex items-center gap-1 cursor-pointer"
+                className="hw-key px-2 sm:px-2.5 py-1 rounded-[5px] text-[11px] sm:text-[12.5px] font-black whitespace-nowrap inline-flex items-center gap-1 cursor-pointer"
               >
                 <BookOpen className="w-3.5 h-3.5 shrink-0" />
                 <span>{t.guide}</span>
@@ -4871,8 +4872,25 @@ export default function App() {
             <div className="hw-key-slot">
               <button
                 type="button"
+                data-testid="header-rules-btn"
+                onClick={() => {
+                  setShowAbout(false);
+                  setShowTour(false);
+                  setShowRules(true);
+                }}
+                title={t.rulesBtn}
+                aria-label={t.rulesBtn}
+                className="hw-key px-2 sm:px-2.5 py-1 rounded-[5px] text-[11px] sm:text-[12.5px] font-black whitespace-nowrap inline-flex items-center gap-1 cursor-pointer"
+              >
+                <ScrollText className="w-3.5 h-3.5 shrink-0" />
+                <span>{t.rulesBtnShort}</span>
+              </button>
+            </div>
+            <div className="hw-key-slot">
+              <button
+                type="button"
                 onClick={() => setShowAbout(true)}
-                className="hw-key px-2.5 sm:px-3 py-1 rounded-[5px] text-[11px] sm:text-[12.5px] font-black whitespace-nowrap cursor-pointer"
+                className="hw-key px-2 sm:px-2.5 py-1 rounded-[5px] text-[11px] sm:text-[12.5px] font-black whitespace-nowrap cursor-pointer"
               >
                 {t.about}
               </button>
