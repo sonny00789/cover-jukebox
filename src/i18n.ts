@@ -440,6 +440,7 @@ export interface UiStrings {
     hesitate_extend: { tag: string; message: string };
     result_rank_share: { tag: string; message: string };
     first_arch_knock: { tag: string; message: string };
+    lobby_setup_first: { tag: string; message: string };
   };
 }
 
@@ -657,17 +658,17 @@ export const TRANSLATIONS: Record<UiLang, UiStrings> = {
         targetId: '__overview__',
         pill: '頁面功能介紹',
         title: 'Who’s COVER?｜猜歌挑戰 × 隨機點唱機',
-        desc: '專為 hololive production 粉絲打造的雙用途音樂網頁，主打搶答猜歌，同時內建黑膠點唱機：',
+        desc: '專為 hololive production 粉絲打造的音樂網頁，想挑戰猜歌或單純聽歌都可以：',
         bullets: [
           {
-            tag: '主要功能 · 猜歌挑戰遊戲',
+            tag: '猜歌挑戰',
             tone: 'cyan',
             text: '聽 1 秒人聲精華／前奏猜 hololive 與 HOLOSTARS 原創及翻唱曲，支援單人衝分、推角專場、細分排行榜與 2–20 人派對。',
           },
           {
-            tag: '次要功能 · 隨機黑膠點唱機',
+            tag: '隨機黑膠點唱機',
             tone: 'indigo',
-            text: '不開局時也能直接當作 45 RPM 復古點唱機，隨時隨機換片試聽 2,000+ 首曲目並一鍵直連原曲 YouTube MV。',
+            text: '當成 45 RPM 復古點唱機，隨機換片聽 2,000+ 首曲目，並一鍵直連原曲 YouTube MV。',
           },
         ],
       },
@@ -733,17 +734,17 @@ export const TRANSLATIONS: Record<UiLang, UiStrings> = {
         targetId: '__overview__',
         pill: '頁面功能介紹',
         title: 'Who’s COVER?｜猜歌挑戰 × 隨機點唱機',
-        desc: '專為 hololive production 粉絲打造的雙用途音樂網頁，主打搶答猜歌，同時內建黑膠點唱機：',
+        desc: '專為 hololive production 粉絲打造的音樂網頁，想挑戰猜歌或單純聽歌都可以：',
         bullets: [
           {
-            tag: '主要功能 · 猜歌挑戰遊戲',
+            tag: '猜歌挑戰',
             tone: 'cyan',
             text: '聽 1 秒人聲精華／前奏猜 hololive 與 HOLOSTARS 原創及翻唱曲，支援單人衝分、推角專場、細分排行榜與 2–20 人派對。',
           },
           {
-            tag: '次要功能 · 隨機黑膠點唱機',
+            tag: '隨機黑膠點唱機',
             tone: 'indigo',
-            text: '不開局時也能直接當作 45 RPM 復古點唱機，隨時隨機換片試聽 2,000+ 首曲目並一鍵直連原曲 YouTube MV。',
+            text: '當成 45 RPM 復古點唱機，隨機換片聽 2,000+ 首曲目，並一鍵直連原曲 YouTube MV。',
           },
         ],
       },
@@ -802,11 +803,11 @@ export const TRANSLATIONS: Record<UiLang, UiStrings> = {
     },
     welcomeModal: {
       title: 'Who’s COVER?｜猜歌挑戰 × 點唱機',
-      quizTag: '主要功能 · 1 秒猜歌挑戰',
+      quizTag: '1 秒猜歌挑戰',
       quizDesc: '聽 1 秒副歌猜 hololive & HOLOSTARS 原創與翻唱曲，支援單人與 2–20 人派對。',
-      jukeboxTag: '次要功能 · 隨機黑膠點唱機',
-      jukeboxDesc: '不開局時也能當復古點唱機，隨時換片試聽並直連官方 YouTube MV。',
-      playNowBtn: '立即開猜',
+      jukeboxTag: '隨機黑膠點唱機',
+      jukeboxDesc: '當成復古點唱機隨機聽歌，隨時換片並直連官方 YouTube MV。',
+      playNowBtn: '挑選題庫，開始猜歌',
       tourBtn: '3 步認識機台',
       closeLabel: '關閉',
     },
@@ -851,6 +852,10 @@ export const TRANSLATIONS: Record<UiLang, UiStrings> = {
       result_rank_share: {
         tag: '排行與分享卡',
         message: '可依目前條件登錄全球排行榜，或一鍵生成成績圖卡分享。',
+      },
+      lobby_setup_first: {
+        tag: '選好再開始',
+        message: '先在這裡挑題庫、題數與限時，選好就按開始。',
       },
       first_arch_knock: {
         tag: '隱藏機構',
@@ -1050,17 +1055,17 @@ export const TRANSLATIONS: Record<UiLang, UiStrings> = {
         targetId: '__overview__',
         pill: 'About This Page',
         title: 'Who’s COVER? — Song Quiz × Retro Jukebox',
-        desc: 'A dual-purpose hololive production music app built around fast song trivia, with a built-in vinyl jukebox:',
+        desc: 'A hololive production music page—challenge yourself to guess songs, or just kick back and listen:',
         bullets: [
           {
-            tag: 'PRIMARY · Song Guessing Game',
+            tag: 'Song Guessing Game',
             tone: 'cyan',
             text: 'Guess hololive & HOLOSTARS originals and covers from 1s vocal clips—featuring Solo runs, Oshi mode, global rankings & 2–20P Party rooms.',
           },
           {
-            tag: 'SECONDARY · Random Vinyl Jukebox',
+            tag: 'Random Vinyl Jukebox',
             tone: 'indigo',
-            text: 'Even between games, spin 2,000+ tracks randomly on the 45 RPM vinyl deck and jump straight to official YouTube MVs.',
+            text: 'Use it as a 45 RPM vinyl jukebox: spin 2,000+ tracks at random and jump straight to official YouTube MVs.',
           },
         ],
       },
@@ -1126,17 +1131,17 @@ export const TRANSLATIONS: Record<UiLang, UiStrings> = {
         targetId: '__overview__',
         pill: 'About This Page',
         title: 'Who’s COVER? — Song Quiz × Retro Jukebox',
-        desc: 'A dual-purpose hololive production music app built around fast song trivia, with a built-in vinyl jukebox:',
+        desc: 'A hololive production music page—challenge yourself to guess songs, or just kick back and listen:',
         bullets: [
           {
-            tag: 'PRIMARY · Song Guessing Game',
+            tag: 'Song Guessing Game',
             tone: 'cyan',
             text: 'Guess hololive & HOLOSTARS originals and covers from 1s vocal clips—featuring Solo runs, Oshi mode, global rankings & 2–20P Party rooms.',
           },
           {
-            tag: 'SECONDARY · Random Vinyl Jukebox',
+            tag: 'Random Vinyl Jukebox',
             tone: 'indigo',
-            text: 'Even between games, spin 2,000+ tracks randomly on the 45 RPM vinyl deck and jump straight to official YouTube MVs.',
+            text: 'Use it as a 45 RPM vinyl jukebox: spin 2,000+ tracks at random and jump straight to official YouTube MVs.',
           },
         ],
       },
@@ -1195,11 +1200,11 @@ export const TRANSLATIONS: Record<UiLang, UiStrings> = {
     },
     welcomeModal: {
       title: "Who's COVER?｜Song Quiz × Jukebox",
-      quizTag: 'PRIMARY · 1-Second Song Quiz',
+      quizTag: '1-Second Song Quiz',
       quizDesc: 'Guess hololive & HOLOSTARS originals and covers from 1s vocal clips—Solo or 2–20 player Party.',
-      jukeboxTag: 'SECONDARY · Random Vinyl Jukebox',
-      jukeboxDesc: 'Spin random tracks on the 45 RPM deck anytime in lobby and jump straight to official YouTube MVs.',
-      playNowBtn: 'Play Now',
+      jukeboxTag: 'Random Vinyl Jukebox',
+      jukeboxDesc: 'Spin random tracks on the 45 RPM deck and jump straight to official YouTube MVs.',
+      playNowBtn: 'Choose Songs & Play',
       tourBtn: '3-Step Quick Tour',
       closeLabel: 'Close',
     },
@@ -1244,6 +1249,10 @@ export const TRANSLATIONS: Record<UiLang, UiStrings> = {
       result_rank_share: {
         tag: 'Rankings & Share',
         message: 'Post your score to global rankings or generate a shareable card.',
+      },
+      lobby_setup_first: {
+        tag: 'Set Up First',
+        message: 'Pick songs, count & timer here, then hit Start.',
       },
       first_arch_knock: {
         tag: 'Hidden Deck',
@@ -1443,17 +1452,17 @@ export const TRANSLATIONS: Record<UiLang, UiStrings> = {
         targetId: '__overview__',
         pill: 'このページの紹介',
         title: 'Who’s COVER?｜楽曲クイズ × ランダム点唱機',
-        desc: 'hololive production ファン向けの楽曲早押しクイズを主軸に、試聴用ジュークボックス機能も備えています：',
+        desc: 'hololive production ファン向けの音楽ページ。イントロクイズに挑戦しても、聴くだけでもOK：',
         bullets: [
           {
-            tag: 'メイン機能 · 楽曲イントロクイズ',
+            tag: '楽曲イントロクイズ',
             tone: 'cyan',
             text: '1秒のボーカルサビ・前奏からオリ曲＆歌みたを早押し回答！ソロ挑戦、推し専属、ランキング、最大20人のパーティー対戦に対応。',
           },
           {
-            tag: 'サブ機能 · ランダムジュークボックス',
+            tag: 'ランダムジュークボックス',
             tone: 'indigo',
-            text: 'クイズを始めなくても 45 RPM レコード再生機として 2,000 曲以上をランダム試聴し、公式 YouTube MV へ直結できます。',
+            text: '45 RPM レコード再生機として 2,000 曲以上をランダムに聴けて、公式 YouTube MV へも直結できます。',
           },
         ],
       },
@@ -1519,17 +1528,17 @@ export const TRANSLATIONS: Record<UiLang, UiStrings> = {
         targetId: '__overview__',
         pill: 'このページの紹介',
         title: 'Who’s COVER?｜楽曲クイズ × ランダム点唱機',
-        desc: 'hololive production ファン向けの楽曲早押しクイズを主軸に、試聴用ジュークボックス機能も備えています：',
+        desc: 'hololive production ファン向けの音楽ページ。イントロクイズに挑戦しても、聴くだけでもOK：',
         bullets: [
           {
-            tag: 'メイン機能 · 楽曲イントロクイズ',
+            tag: '楽曲イントロクイズ',
             tone: 'cyan',
             text: '1秒のボーカルサビ・前奏からオリ曲＆歌みたを早押し回答！ソロ挑戦、推し専属、ランキング、最大20人のパーティー対戦に対応。',
           },
           {
-            tag: 'サブ機能 · ランダムジュークボックス',
+            tag: 'ランダムジュークボックス',
             tone: 'indigo',
-            text: 'クイズを始めなくても 45 RPM レコード再生機として 2,000 曲以上をランダム試聴し、公式 YouTube MV へ直結できます。',
+            text: '45 RPM レコード再生機として 2,000 曲以上をランダムに聴けて、公式 YouTube MV へも直結できます。',
           },
         ],
       },
@@ -1588,11 +1597,11 @@ export const TRANSLATIONS: Record<UiLang, UiStrings> = {
     },
     welcomeModal: {
       title: 'Who’s COVER?｜イントロクイズ × ジュークボックス',
-      quizTag: 'メイン · 1秒イントロクイズ',
+      quizTag: '1秒イントロクイズ',
       quizDesc: 'ホロライブ＆ホロスターズの原曲・歌ってみたを1秒で早当て。ソロも2〜20人パーティーも対応。',
-      jukeboxTag: 'サブ · ランダムレコード試聴',
-      jukeboxDesc: '待機中は45 RPMジュークボックスとしてランダム再生＆公式YouTube MVへ直リンク。',
-      playNowBtn: 'すぐ始める',
+      jukeboxTag: 'ランダムレコード試聴',
+      jukeboxDesc: '45 RPMジュークボックスとしてランダム再生＆公式YouTube MVへ直リンク。',
+      playNowBtn: '出題を選んでスタート',
       tourBtn: '3ステップ機台案内',
       closeLabel: '閉じる',
     },
@@ -1637,6 +1646,10 @@ export const TRANSLATIONS: Record<UiLang, UiStrings> = {
       result_rank_share: {
         tag: 'ランキング＆シェア',
         message: 'この条件で世界ランキングに登録したり、成績カードを共有できます。',
+      },
+      lobby_setup_first: {
+        tag: 'まずは設定',
+        message: 'ここで出題・問題数・制限時間を選んでからスタート！',
       },
       first_arch_knock: {
         tag: '隠しパネル',
@@ -1836,17 +1849,17 @@ export const TRANSLATIONS: Record<UiLang, UiStrings> = {
         targetId: '__overview__',
         pill: 'Tentang Halaman Ini',
         title: 'Who’s COVER? — Kuis Lagu × Jukebox Acak',
-        desc: 'Satu halaman musik hololive production dengan kuis tebak lagu sebagai fitur utama dan jukebox retro sebagai pelengkap:',
+        desc: 'Halaman musik hololive production—tantang dirimu menebak lagu, atau cukup santai mendengarkan:',
         bullets: [
           {
-            tag: 'UTAMA · Game Kuis Tebak Lagu',
+            tag: 'Kuis Tebak Lagu',
             tone: 'cyan',
             text: 'Tebak lagu orisinal & cover hololive / HOLOSTARS dari klip 1 detik—mendukung Solo, mode Oshi, peringkat global & Pesta 2–20 pemain.',
           },
           {
-            tag: 'SEKUNDER · Jukebox Piringan Acak',
+            tag: 'Jukebox Piringan Acak',
             tone: 'indigo',
-            text: 'Tanpa mulai kuis pun, putar acak 2.000+ lagu di pemutar 45 RPM kapan saja dan langsung buka MV resmi YouTube.',
+            text: 'Jadikan pemutar piringan 45 RPM: putar acak 2.000+ lagu dan langsung buka MV resmi YouTube.',
           },
         ],
       },
@@ -1912,17 +1925,17 @@ export const TRANSLATIONS: Record<UiLang, UiStrings> = {
         targetId: '__overview__',
         pill: 'Tentang Halaman Ini',
         title: 'Who’s COVER? — Kuis Lagu × Jukebox Acak',
-        desc: 'Satu halaman musik hololive production dengan kuis tebak lagu sebagai fitur utama dan jukebox retro sebagai pelengkap:',
+        desc: 'Halaman musik hololive production—tantang dirimu menebak lagu, atau cukup santai mendengarkan:',
         bullets: [
           {
-            tag: 'UTAMA · Game Kuis Tebak Lagu',
+            tag: 'Kuis Tebak Lagu',
             tone: 'cyan',
             text: 'Tebak lagu orisinal & cover hololive / HOLOSTARS dari klip 1 detik—mendukung Solo, mode Oshi, peringkat global & Pesta 2–20 pemain.',
           },
           {
-            tag: 'SEKUNDER · Jukebox Piringan Acak',
+            tag: 'Jukebox Piringan Acak',
             tone: 'indigo',
-            text: 'Tanpa mulai kuis pun, putar acak 2.000+ lagu di pemutar 45 RPM kapan saja dan langsung buka MV resmi YouTube.',
+            text: 'Jadikan pemutar piringan 45 RPM: putar acak 2.000+ lagu dan langsung buka MV resmi YouTube.',
           },
         ],
       },
@@ -1981,11 +1994,11 @@ export const TRANSLATIONS: Record<UiLang, UiStrings> = {
     },
     welcomeModal: {
       title: "Who's COVER?｜Kuis Lagu × Jukebox",
-      quizTag: 'UTAMA · Kuis Tebak Lagu 1 Detik',
+      quizTag: 'Kuis Tebak Lagu 1 Detik',
       quizDesc: 'Tebak lagu orisinal & cover hololive / HOLOSTARS dari klip 1d—Solo atau Pesta 2–20 pemain.',
-      jukeboxTag: 'SEKUNDER · Jukebox Piringan Acak',
+      jukeboxTag: 'Jukebox Piringan Acak',
       jukeboxDesc: 'Putar lagu acak di pemutar 45 RPM kapan saja dan buka MV resmi YouTube langsung.',
-      playNowBtn: 'Main Sekarang',
+      playNowBtn: 'Pilih Lagu & Main',
       tourBtn: 'Tur Cepat 3 Langkah',
       closeLabel: 'Tutup',
     },
@@ -2030,6 +2043,10 @@ export const TRANSLATIONS: Record<UiLang, UiStrings> = {
       result_rank_share: {
         tag: 'Peringkat & Kartu',
         message: 'Catat skormu ke papan peringkat global atau buat kartu skor untuk dibagikan.',
+      },
+      lobby_setup_first: {
+        tag: 'Atur Dulu',
+        message: 'Pilih lagu, jumlah soal & timer di sini, lalu tekan Mulai.',
       },
       first_arch_knock: {
         tag: 'Panel Rahasia',

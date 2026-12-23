@@ -49,8 +49,18 @@ class MemoryStorage {
       assert.ok(validTargets.has(step.targetId), `Invalid targetId ${step.targetId} in ${lang}`);
       assert.ok(step.title.length > 0 && step.desc.length > 0);
     }
-    for (const key of ['quiz_q1_cue', 'quiz_q1_reveal', 'quiz_q2_controls', 'hesitate_extend', 'result_rank_share', 'first_arch_knock']) {
+    for (const key of ['quiz_q1_cue', 'quiz_q1_reveal', 'quiz_q2_controls', 'hesitate_extend', 'result_rank_share', 'first_arch_knock', 'lobby_setup_first']) {
       assert.ok(tr.coachBubbles[key]?.tag && tr.coachBubbles[key]?.message, `Missing coachBubble ${lang}.${key}`);
+    }
+    // Copy must never rank features for the player ("primary / secondary" style system language)
+    const banned = /主要功能|次要功能|PRIMARY|SECONDARY|メイン|サブ機能|サブ ·|UTAMA|SEKUNDER|雙用途|dual-purpose|fitur utama|主軸/;
+    const welcomeCopy = Object.values(tr.welcomeModal).join(' ');
+    assert.equal(banned.test(welcomeCopy), false, `${lang} welcomeModal still ranks features: ${welcomeCopy}`);
+    for (const steps of [tr.tourSteps, tr.standbyTourSteps]) {
+      for (const step of steps || []) {
+        const text = [step.title, step.desc, ...(step.bullets || []).flatMap((b) => [b.tag, b.text])].join(' ');
+        assert.equal(banned.test(text), false, `${lang} tour copy still ranks features: ${text}`);
+      }
     }
   }
   // Onboarding / guide dialog headers must never hard-truncate titles with CSS ellipsis

@@ -81,6 +81,7 @@ import { RulesModal } from './components/RulesModal';
 import { SpotlightTour } from './components/SpotlightTour';
 import { WelcomeChoiceModal } from './components/WelcomeChoiceModal';
 import { AnchoredCoachBubble } from './components/AnchoredCoachBubble';
+import { ScoreFeedbackBurst, type ScoreFeedbackData } from './components/ScoreFeedbackBurst';
 import { WhosCoverIntro } from './components/WhosCoverIntro';
 import {
   applyFirstGameGuaranteeSeed,
@@ -477,6 +478,9 @@ export default function App() {
     type: 'correct' | 'wrong' | 'skip' | 'timeout';
     delta: number;
   } | null>(null);
+  // Short-lived centered answer burst (+20 / -10 / -5) so every answer FEELS rewarded or penalized.
+  const [scoreBurst, setScoreBurst] = useState<ScoreFeedbackData | null>(null);
+  const scoreBurstTimerRef = useRef<number | null>(null);
   const [timeLeft, setTimeLeft] = useState<number | null>(null);
 
   // Audio state (Default volume 60% per UX feedback to prevent loud initial blast)
@@ -837,6 +841,12 @@ export default function App() {
       const upcoming = nextLobbyTrackRef.current || pickNextLobbySong(catalog, track.id);
       nextLobbyTrackRef.current = upcoming;
       setIsSwapping(false);
+      // Browsers block un-gestured autoplay: attempting it only flashes a silent needle-drop / spin that looks
+      // broken. Stay visibly idle (PLAY key highlighted) and let the very first tap start real audio instead.
+      const ua = typeof navigator !== 'undefined'
+        ? (navigator as Navigator & { userActivation?: { hasBeenActive?: boolean } }).userActivation
+        : undefined;
+      if (ua?.hasBeenActive !== true) return;
       engineRef.current?.playSmartClip(track.id, 'vocal', track.type === 'cover', null, null, track.duration);
       if (upcoming) schedulePreload(upcoming, 'vocal', 700);
     }
@@ -1623,6 +1633,17 @@ export default function App() {
     }
 
     setLastOutcome({ type: outcomeType, delta: earned });
+    if (scoreBurstTimerRef.current) window.clearTimeout(scoreBurstTimerRef.current);
+    setScoreBurst({ id: Date.now(), type: outcomeType, delta: earned, combo: newCombo });
+    scoreBurstTimerRef.current = window.setTimeout(() => {
+      scoreBurstTimerRef.current = null;
+      setScoreBurst(null);
+    }, 1650);
+    try {
+      navigator.vibrate?.(isCorrect ? 35 : [45, 50, 45]);
+    } catch {
+      // ignore (unsupported / blocked)
+    }
     setScore((s) => s + earned);
     setCombo(newCombo);
     setMaxCombo((m) => Math.max(m, newCombo));
@@ -4656,6 +4677,7 @@ export default function App() {
     hesitate_extend: { selector: '[data-coach="quiz-extend-next"]', placement: 'top' },
     result_rank_share: { selector: '[data-coach="result-actions"]', placement: 'bottom' },
     first_arch_knock: { selector: '[data-tour="marquee"]', placement: 'bottom' },
+    lobby_setup_first: { selector: '[data-tour="setup-deck"]', placement: 'left' },
   };
 
   return (
@@ -4906,6 +4928,24 @@ export default function App() {
         </section>
       )}
 
+      {/* ==================== ANSWER SCORE FEEDBACK BURST ==================== */}
+      {scoreBurst && screen === 'playing' && (
+        <ScoreFeedbackBurst
+          data={scoreBurst}
+          label={
+            scoreBurst.type === 'correct'
+              ? t.djOutcomeCorrect
+              : scoreBurst.type === 'skip'
+                ? t.djOutcomeSkip
+                : scoreBurst.type === 'timeout'
+                  ? t.djOutcomeTimeout
+                  : t.djOutcomeWrong
+          }
+          pointsUnit={t.rulesModal.ptsUnit}
+          variant={jukeboxVersion === 'B' ? 'digital' : 'analog'}
+        />
+      )}
+
       {/* ==================== CNC BRUSHED-ALUMINUM RULES & SCORING MODAL ==================== */}
       {showRules && (
         <RulesModal
@@ -4931,9 +4971,28 @@ export default function App() {
             closeLabel={t.welcomeModal.closeLabel}
             variant={jukeboxVersion === 'B' ? 'digital' : 'analog'}
             onPlayNow={() => {
+              // Never jump straight into a game: land on setup so players choose their song pool first.
               markWelcomeDone();
               setShowWelcomeModal(false);
-              startSoloGame();
+              if (lobbyTrack && !isPlaying) {
+                setUserPausedLobby(false);
+                engineRef.current?.playSmartClip(
+                  lobbyTrack.id,
+                  'vocal',
+                  lobbyTrack.type === 'cover',
+                  null,
+                  null,
+                  lobbyTrack.duration
+                );
+              }
+              const deck = document.querySelector('[data-tour="setup-deck"]') as HTMLElement | null;
+              if (deck) {
+                const r = deck.getBoundingClientRect();
+                if (r.top < 0 || r.bottom > window.innerHeight) {
+                  deck.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                }
+              }
+              window.setTimeout(() => triggerCoachHint('lobby_setup_first', 12000), 320);
             }}
             onStartTour={() => {
               markWelcomeDone();

@@ -1079,3 +1079,73 @@
     box-shadow: 0 0 0 2px rgba(56, 226, 255, 0.9), 0 0 16px rgba(56, 226, 255, 0.4);
   }
 }
+
+/* ==================== ANSWER SCORE FEEDBACK BURST (correct / wrong / skip / timeout) ==================== */
+@keyframes scoreBurstLife {
+  0% { opacity: 0; }
+  8% { opacity: 1; }
+  78% { opacity: 1; transform: translateY(0); }
+  100% { opacity: 0; transform: translateY(-14px); }
+}
+
+@keyframes scoreBurstPop {
+  0% { transform: scale(0.55); }
+  55% { transform: scale(1.12); }
+  75% { transform: scale(0.96); }
+  100% { transform: scale(1); }
+}
+
+@keyframes scoreBurstShake {
+  0% { transform: scale(0.8) translateX(0); }
+  15% { transform: scale(1.04) translateX(-12px); }
+  30% { transform: scale(1) translateX(10px); }
+  45% { transform: translateX(-8px); }
+  60% { transform: translateX(6px); }
+  75% { transform: translateX(-3px); }
+  100% { transform: translateX(0); }
+}
+
+@keyframes scoreBurstSpark {
+  0% { opacity: 0; transform: translate(0, 0) rotate(0deg) scale(0.4); }
+  20% { opacity: 1; }
+  100% { opacity: 0; transform: translate(var(--tx), var(--ty)) rotate(var(--rot)) scale(1); }
+}
+
+@keyframes scoreBurstFlash {
+  0% { opacity: 0; }
+  18% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+.score-burst-flash {
+  animation: scoreBurstFlash 700ms ease-out both;
+}
+
+.score-burst-life {
+  animation: scoreBurstLife 1600ms ease-out both;
+}
+
+.score-burst-pop {
+  animation: scoreBurstPop 420ms cubic-bezier(0.22, 1.4, 0.36, 1) both;
+}
+
+.score-burst-shake {
+  animation: scoreBurstShake 480ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+.score-burst-spark {
+  animation: scoreBurstSpark 760ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .score-burst-pop,
+  .score-burst-shake,
+  .score-burst-spark,
+  .score-burst-flash {
+    animation: none;
+  }
+  .score-burst-spark,
+  .score-burst-flash {
+    display: none;
+  }
+}

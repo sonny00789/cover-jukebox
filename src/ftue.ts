@@ -11,7 +11,8 @@ export type CoachHintId =
   | 'quiz_q2_controls'
   | 'hesitate_extend'
   | 'result_rank_share'
-  | 'first_arch_knock';
+  | 'first_arch_knock'
+  | 'lobby_setup_first';
 
 export interface StorageLike {
   getItem(key: string): string | null;
