@@ -75,13 +75,23 @@
     <link rel="alternate" type="text/plain" href="/llms-full.txt" title="LLMs Full Multilingual Reference" />
     <meta name="theme-color" content="#050a14" />
 
+    <script>
+      const obsParams = new URLSearchParams(location.search);
+      if (obsParams.has('obs')) {
+        document.documentElement.classList.add('obs-view');
+        if (obsParams.get('obs') === 'window') document.documentElement.classList.add('obs-window');
+      }
+    </script>
     <!-- First-Paint Guard: Pure obsidian #04070e canvas before React mounts so ZERO fallback text or flash ever appears before the Who's COVER? intro animation -->
     <style>
       html, body {
         margin: 0;
         padding: 0;
-        background-color: #04070e;
         color: #e2e8f0;
+      }
+      html:not(.obs-view), html:not(.obs-view) body,
+      html.obs-window, html.obs-window body {
+        background-color: #04070e;
       }
     </style>
 

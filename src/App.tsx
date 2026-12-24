@@ -79,6 +79,7 @@ import {
 import { BeatSpectrumMonitor } from './components/BeatSpectrumMonitor';
 import { FlipCountdownClock } from './components/FlipCountdownClock';
 import { RulesModal } from './components/RulesModal';
+import { ObsModal } from './components/ObsModal';
 import { SpotlightTour } from './components/SpotlightTour';
 import { WelcomeChoiceModal } from './components/WelcomeChoiceModal';
 import { AnchoredCoachBubble } from './components/AnchoredCoachBubble';
@@ -267,9 +268,11 @@ interface PartyPlayer {
   maxCombo?: number;
 }
 
+const isObsView = document.documentElement.classList.contains('obs-view');
+
 export default function App() {
   // Who's COVER? Obsidian Vinyl Prism Opening Motion-Logo Splash (pure 60fps SVG/CSS)
-  const [showIntro, setShowIntro] = useState(true);
+  const [showIntro, setShowIntro] = useState(!isObsView);
   const [introFading, setIntroFading] = useState(false);
   const introDismissedRef = useRef(false);
   const introAudioStartedRef = useRef(false);
@@ -381,10 +384,11 @@ export default function App() {
   const playModeRef = useRef(playMode);
   playModeRef.current = playMode;
   const [showRules, setShowRules] = useState(false);
+  const [showObs, setShowObs] = useState(false);
+  const obsWindowRef = useRef<Window | null>(null);
   // First-visit compact Welcome Split-Intent Card (shown strictly ONCE on first visit, never blocks returning players or ?room= joins)
   const [showWelcomeModal, setShowWelcomeModal] = useState<boolean>(() => {
-    if (typeof window === 'undefined') return false;
-    return shouldShowWelcomeOnLoad(window.location.search);
+    return !isObsView && shouldShowWelcomeOnLoad(window.location.search);
   });
   // Optional 3-Step Spatial Spotlight Tour (triggered from Welcome "3-Step Tour" OR top Guide button)
   const [showTour, setShowTour] = useState<boolean>(false);
@@ -862,6 +866,7 @@ export default function App() {
   };
 
   const triggerCoachHint = (id: CoachHintId, durationMs = 8500) => {
+    if (isObsView) return;
     if (!markCoachHintSeen(id)) return;
     if (coachHintTimerRef.current) {
       window.clearTimeout(coachHintTimerRef.current);
@@ -1387,7 +1392,7 @@ export default function App() {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
-      if (showRules || showAbout || showLeaderboardModal) return;
+      if (showRules || showAbout || showLeaderboardModal || showObs) return;
 
       if (e.code === 'Space') {
         e.preventDefault();
@@ -1453,6 +1458,7 @@ export default function App() {
     showRules,
     showAbout,
     showLeaderboardModal,
+    showObs,
   ]);
 
   const buildQuiz = (useFirstGameSeed = false): { qs: QuizQuestion[]; backups: CoverSong[] } | null => {
@@ -3168,6 +3174,24 @@ export default function App() {
       ? `quiz-${currentIndex}-${currentQuestion.answer.id}`
       : lobbyTrack?.id || 'lobby-init';
 
+  const handleOpenObsWindow = () => {
+    const url = location.origin + location.pathname + '?obs=window';
+    const popup = obsWindowRef.current && !obsWindowRef.current.closed
+      ? obsWindowRef.current
+      : window.open(url, 'whosCoverObs', 'popup,width=1240,height=800');
+    if (!popup) return false;
+
+    obsWindowRef.current = popup;
+    popup.focus();
+    if (isAmbientJukebox) {
+      // 換片途中也要取消排定的下一首，否則會和直播視窗同時出聲
+      pendingSwapPlayRef.current = null;
+      setUserPausedLobby(true);
+      engineRef.current?.pause();
+    }
+    return true;
+  };
+
   const handleToggleLobbyPlay = () => {
     if (!activeHeroSong) return;
     if (isAmbientJukebox) {
@@ -4719,7 +4743,7 @@ export default function App() {
       </div>
 
       {/* ==================== DETACHED TOP-LEFT & TOP-RIGHT CORNER HEADER (Centered on Mobile, Split on Desktop) ==================== */}
-      <header className="w-full max-w-[1180px] flex flex-col md:flex-row md:flex-wrap items-center justify-center md:justify-between gap-2 px-1 sm:px-2 mb-2 z-30">
+      {!isObsView && <header className="w-full max-w-[1180px] flex flex-col md:flex-row md:flex-wrap items-center justify-center md:justify-between gap-2 px-1 sm:px-2 mb-2 z-30">
         {/* Mobile: Centered | Desktop (md+): Top-Left (returns to Main Setup Lobby) */}
         <button
           onClick={leaveToLobby}
@@ -4849,7 +4873,7 @@ export default function App() {
             className="hidden sm:block w-[2px] h-[22px] rounded-full bg-gradient-to-r from-slate-900/70 via-slate-900/70 to-white/55 shrink-0"
           />
 
-          {/* 3 Chamfered Recessed-Slot Brushed-Chrome Physical Utility Keys (Guide + Rules + About) */}
+          {/* Chamfered Recessed-Slot Brushed-Chrome Utility Keys */}
           <div className="flex items-center gap-1.5">
             <div className="hw-key-slot">
               <button
@@ -4895,9 +4919,19 @@ export default function App() {
                 {t.about}
               </button>
             </div>
+            <div className="hw-key-slot hidden md:block">
+              <button
+                type="button"
+                onClick={() => setShowObs(true)}
+                aria-haspopup="dialog"
+                className="hw-key px-2 sm:px-2.5 py-1 rounded-[5px] text-[11px] sm:text-[12.5px] font-black whitespace-nowrap cursor-pointer"
+              >
+                OBS
+              </button>
+            </div>
           </div>
         </div>
-      </header>
+      </header>}
 
       {/* ==================== RESPONSIVE AUDIO-REACTIVE NEON ARCH JUKEBOX CABINET (EQUAL HEIGHT A/B!) ==================== */}
       <main
@@ -4925,7 +4959,7 @@ export default function App() {
       </main>
 
       {/* Post-Intro Screen-Reader & Search-Engine Multilingual Summary (zh-Hant / zh-Hans / ja / en / id — ZERO visual paint!) */}
-      {!showIntro && (
+      {!isObsView && !showIntro && (
         <section className="sr-only" aria-label="Who's COVER? Multilingual Overview">
           <h1>Who&apos;s COVER?｜hololive production song challenge</h1>
           <p lang="zh-Hant">
@@ -4969,6 +5003,14 @@ export default function App() {
         <RulesModal
           onClose={() => setShowRules(false)}
           labels={t.rulesModal}
+        />
+      )}
+
+      {showObs && (
+        <ObsModal
+          labels={t.obsModal}
+          onClose={() => setShowObs(false)}
+          onOpenWindow={handleOpenObsWindow}
         />
       )}
 
