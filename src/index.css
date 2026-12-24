@@ -37,6 +37,19 @@
     radial-gradient(ellipse 80% 70% at 50% 50%, #101b2f 0%, #070d18 68%, #040810 100%);
 }
 
+html.obs-view:not(.obs-window),
+html.obs-view:not(.obs-window) body,
+html.obs-view:not(.obs-window) #root,
+html.obs-view:not(.obs-window) .studio-stage {
+  background: transparent;
+}
+
+html.obs-view .studio-stage {
+  justify-content: center;
+  overflow-y: clip;
+  padding-block: 0;
+}
+
 /* ==================== AUDIO-REACTIVE 3D NEON ARCH ==================== */
 @keyframes neonPulseWave {
   0%, 100% {

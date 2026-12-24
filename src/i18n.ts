@@ -399,6 +399,22 @@ export interface UiStrings {
   telemetryReadyLabel: string;
   telemetryBufferingLabel: string;
   telemetryRevealedLabel: string;
+  obsModal: {
+    title: string;
+    browserHeading: string;
+    browserSource: (width: number, height: number) => string;
+    interact: string;
+    audio: string;
+    windowHeading: string;
+    windowCapture: string;
+    openWindow: string;
+    popupBlocked: string;
+    url: string;
+    copy: string;
+    copied: string;
+    copyFailed: string;
+    close: string;
+  };
   rulesModal: {
     modalTitle: string;
     flowHeading: string;
@@ -467,6 +483,22 @@ export function localizeDisplayTalent(raw: string, lang: UiLang): string {
 
 export const TRANSLATIONS: Record<UiLang, UiStrings> = {
   ZH: {
+    obsModal: {
+      title: 'OBS 直播設定',
+      browserHeading: '方式一（建議，透明背景）',
+      browserSource: (width, height) => `１．在 OBS 場景新增「瀏覽器」來源，貼上下面的網址，寬 ${width}、高 ${height}。`,
+      interact: '２．在來源上按右鍵選「互動」，就能在跳出的視窗裡直接玩，觀眾會看到同樣的畫面。',
+      audio: '３．聲音會從電腦播出，由 OBS 的「輸出音效」收音。',
+      windowHeading: '方式二（繼續用目前的瀏覽器）',
+      windowCapture: '開啟直播視窗後，在 OBS 用「視窗擷取」選它，再按住 Alt 拖曳來源邊緣，裁掉最上方的網址列。視窗不要縮到最小。',
+      openWindow: '開啟直播視窗',
+      popupBlocked: '直播視窗遭瀏覽器阻擋，請允許這個網站開啟彈出式視窗。',
+      url: '直播網址',
+      copy: '複製',
+      copied: '已複製',
+      copyFailed: '無法複製，請手動選取網址。',
+      close: '關閉',
+    },
     guide: '導覽',
     aiConnected: 'AI 已連線',
     aiTriviaBtn: 'AI 冷知識',
@@ -864,6 +896,22 @@ export const TRANSLATIONS: Record<UiLang, UiStrings> = {
     },
   },
   EN: {
+    obsModal: {
+      title: 'OBS Streaming Setup',
+      browserHeading: 'Option 1 (recommended, transparent background)',
+      browserSource: (width, height) => `1. Add a Browser source to your OBS scene, paste the URL below, and set Width to ${width} and Height to ${height}.`,
+      interact: '2. Right-click the source and select Interact. Play directly in the window that opens, and your viewers will see the same thing.',
+      audio: '3. Sound plays through your computer and is captured by Desktop Audio in OBS.',
+      windowHeading: 'Option 2 (keep using your current browser)',
+      windowCapture: 'Open the streaming window and select it in OBS using Window Capture. Hold Alt and drag the top edge of the source to crop out the address bar. Keep the window open without minimizing it.',
+      openWindow: 'Open Streaming Window',
+      popupBlocked: 'Your browser blocked the streaming window. Allow pop-ups for this site.',
+      url: 'Streaming URL',
+      copy: 'Copy',
+      copied: 'Copied',
+      copyFailed: 'Could not copy. Select and copy the URL manually.',
+      close: 'Close',
+    },
     guide: 'Guide',
     aiConnected: 'AI Ready',
     aiTriviaBtn: 'AI Trivia',
@@ -1261,6 +1309,22 @@ export const TRANSLATIONS: Record<UiLang, UiStrings> = {
     },
   },
   JP: {
+    obsModal: {
+      title: 'OBS 配信設定',
+      browserHeading: '方法１（推奨、背景透過）',
+      browserSource: (width, height) => `１．OBS のシーンに「ブラウザ」ソースを追加し、下の URL を貼り付けて、幅を ${width}、高さを ${height} に設定します。`,
+      interact: '２．ソースを右クリックして「対話 (操作)」を選択します。開いたウィンドウでそのままプレイでき、視聴者にも同じ画面が表示されます。',
+      audio: '３．音はパソコンから再生され、OBS の「デスクトップ音声」で取り込まれます。',
+      windowHeading: '方法２（現在のブラウザを使う）',
+      windowCapture: '配信用ウィンドウを開き、OBS の「ウィンドウキャプチャ」で選択します。Alt キーを押しながらソースの上端をドラッグし、アドレスバーを切り取ります。ウィンドウは最小化しないでください。',
+      openWindow: '配信用ウィンドウを開く',
+      popupBlocked: '配信用ウィンドウがブラウザにブロックされました。このサイトのポップアップを許可してください。',
+      url: '配信用 URL',
+      copy: 'コピー',
+      copied: 'コピー済み',
+      copyFailed: 'コピーできませんでした。URL を選択して手動でコピーしてください。',
+      close: '閉じる',
+    },
     guide: 'ガイド',
     aiConnected: 'AI 接続済',
     aiTriviaBtn: 'AI 豆知識',
@@ -1658,6 +1722,22 @@ export const TRANSLATIONS: Record<UiLang, UiStrings> = {
     },
   },
   ID: {
+    obsModal: {
+      title: 'Pengaturan Siaran OBS',
+      browserHeading: 'Cara 1 (disarankan, latar belakang transparan)',
+      browserSource: (width, height) => `1. Tambahkan sumber "Peramban" ke adegan OBS, tempel URL di bawah, lalu atur Lebar ke ${width} dan Tinggi ke ${height}.`,
+      interact: '2. Klik kanan sumber dan pilih "Interaksi". Anda bisa langsung bermain di jendela yang terbuka, dan penonton akan melihat tampilan yang sama.',
+      audio: '3. Suara diputar melalui komputer dan ditangkap oleh "Audio Desktop" di OBS.',
+      windowHeading: 'Cara 2 (tetap menggunakan peramban saat ini)',
+      windowCapture: 'Buka jendela siaran, lalu pilih jendela itu di OBS melalui "Tangkapan Jendela". Tahan Alt sambil menyeret tepi atas sumber untuk memotong bilah alamat. Jangan minimalkan jendela.',
+      openWindow: 'Buka Jendela Siaran',
+      popupBlocked: 'Jendela siaran diblokir oleh peramban. Izinkan pop-up untuk situs ini.',
+      url: 'URL siaran',
+      copy: 'Salin',
+      copied: 'Tersalin',
+      copyFailed: 'URL gagal disalin. Pilih dan salin URL secara manual.',
+      close: 'Tutup',
+    },
     guide: 'Panduan',
     aiConnected: 'AI Aktif',
     aiTriviaBtn: 'Trivia AI',
