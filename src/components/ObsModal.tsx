@@ -9,7 +9,7 @@ interface ObsModalProps {
 }
 
 const SOURCE_WIDTH = 1200;
-const SOURCE_HEIGHT = 700;
+const SOURCE_HEIGHT = 720;
 
 export function ObsModal({ labels, onClose, onOpenWindow }: ObsModalProps) {
   const url = location.origin + location.pathname + '?obs';

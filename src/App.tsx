@@ -3184,6 +3184,8 @@ export default function App() {
     obsWindowRef.current = popup;
     popup.focus();
     if (isAmbientJukebox) {
+      // 換片途中也要取消排定的下一首，否則會和直播視窗同時出聲
+      pendingSwapPlayRef.current = null;
       setUserPausedLobby(true);
       engineRef.current?.pause();
     }
